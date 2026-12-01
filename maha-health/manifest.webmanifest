@@ -1,0 +1,16 @@
+{
+  "name": "Maha Health by Maha Digital",
+  "short_name": "Maha Health",
+  "description": "Langkah harian, lari dengan GPS, makanan sehat, dan pencapaian hari ini.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ff5a1f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
