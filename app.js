@@ -9,30 +9,50 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 const toast = t => { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2600); };
 const today = () => new Date().toDateString();
 
-/* ---------- Data ---------- */
-const GOAL = 8000;
-const FOODS = [
-  ["Dada ayam rebus/panggang",165,0],["Ikan kukus / pepes",140,0],["Tempe kukus",160,0],["Tahu kukus",80,0],["Telur rebus",78,0],
-  ["Nasi merah (½ piring)",110,0],["Ubi / singkong rebus",120,0],["Oatmeal",150,0],["Sayur bening",45,0],["Gado-gado tanpa kerupuk",250,0],
-  ["Pepaya potong",55,0],["Pisang",90,0],["Apel",80,0],["Yogurt tawar",100,0],
-  ["Nasi putih (1 piring)",200,1],["Sate ayam + bumbu kacang",320,1],["Rendang (1 potong)",270,1],["Mie ayam",420,1],["Bakso kuah",300,1],
-  ["Gorengan (2 buah)",280,2],["Martabak manis (2 potong)",500,2],["Es teh manis",120,2],["Boba milk tea",350,2],["Mi instan goreng",380,2],["Keripik kemasan",270,2]
-];
-const EXS = [["Pemanasan & peregangan","5 menit"],["Push-up","3 set × 12"],["Squat","3 set × 15"],["Plank","3 set × 30 detik"],["Jalan cepat","20 menit"]];
-
+/* ---------- Data & profil ---------- */
+const P = Object.assign({ w: 70, kcal: 1800, steps: 8000 }, load("mh_prof", {}));
+const saveProf = () => store("mh_prof", P);
+const mkFood = (f) => ({ id: f[0] + "|" + f[2], n: f[0], cat: f[1], por: f[2], k: f[3], p: f[4], c: f[5], fa: f[6], su: f[7], na: f[8], r: f[9], fl: f[10] || "" });
+const FOODS = (window.MH_FOODS || []).map(mkFood);
+let CUSTOM = load("mh_custom", []);
+let FMAP = {};
+const remap = () => { FMAP = {}; [...FOODS, ...CUSTOM].forEach(f => FMAP[f.id] = f); };
+remap();
+const RLBL = ["Terbaik","Baik","Batasi","Hindari","Terburuk"];
+const RCLS = ["t0b","t0","t1","t3","t4"];
+const MEALS = ["Pagi","Siang","Malam","Camilan"];
+const newDay = () => ({ day: today(), steps: 0, water: 0, eaten: [] });
 let S = load("mh_day", null);
-if (!S || S.day !== today()) S = { day: today(), steps: 0, water: 0, ex: EXS.map(() => false), eaten: [] };
+if (!S || S.day !== today()) S = newDay();
+if (!Array.isArray(S.eaten) || S.eaten.some(e => typeof e !== "object")) S.eaten = [];
+delete S.ex;
 const saveDay = () => store("mh_day", S);
 let RUNS = load("mh_runs", []);
 
+/* Gym */
+const EXL = window.MH_EX || {}, SESS = window.MH_SESS || {}, PROGS = window.MH_PROGRAMS || {};
+const G = Object.assign({ prog: "ppl", custom: null, logs: {} }, load("mh_gym", {}));
+const saveGym = () => store("mh_gym", G);
+const dkey = d => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+const wd = d => (d.getDay() + 6) % 7;              // Senin = 0
+const DAYS = ["Senin","Selasa","Rabu","Kamis","Jumat","Sabtu","Minggu"];
+const sched = () => G.custom || (PROGS[G.prog] || PROGS.ppl)[2];
+const todaySess = () => SESS[sched()[wd(new Date())]] || SESS.rest;
+const gymCount = () => {
+  const s = todaySess(), lg = G.logs[dkey(new Date())] || {};
+  const total = s[2].reduce((a, e) => a + e[1], 0);
+  const done = s[2].reduce((a, e) => a + Math.min(e[1], (lg[e[0]] || []).filter(x => x && x[2]).length), 0);
+  return { total, done };
+};
+
 const runKmToday = () => RUNS.filter(r => new Date(r.start).toDateString() === today()).reduce((a, r) => a + r.dist, 0) / 1000;
 const BADGES = [
-  ["Langkah pertama","2.000 langkah",()=>S.steps>=2000,'<path d="M8 20c-2 0-3-2-3-5s1-6 3-6 3 3 3 6-1 5-3 5zM16 15c-2 0-3-2-3-5s1-6 3-6 3 3 3 6-1 5-3 5z"/>'],
-  ["Target tercapai","8.000 langkah",()=>S.steps>=GOAL,'<path d="M6 4h12v5a6 6 0 0 1-12 0zM9 20h6M12 15v5"/>'],
-  ["Pelari","Lari 3 km",()=>runKmToday()>=3,'<circle cx="15" cy="4.5" r="2"/><path d="M5 20l4-5 3 2 2-5 4 3M8 11l3-3 4 1 2 3"/>'],
-  ["Latihan tuntas","5 gerakan",()=>S.ex.every(Boolean),'<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
-  ["Terhidrasi","8 gelas air",()=>S.water>=8,'<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>'],
-  ["Makan bersih","3+ boleh, 0 hindari",()=>{const e=S.eaten.map(i=>FOODS[i][2]);return e.filter(x=>x===0).length>=3&&!e.includes(2)},'<path d="M5 13l4 4L19 7"/>']
+  ["Langkah pertama",()=>"2.000 langkah",()=>S.steps>=2000,'<path d="M8 20c-2 0-3-2-3-5s1-6 3-6 3 3 3 6-1 5-3 5zM16 15c-2 0-3-2-3-5s1-6 3-6 3 3 3 6-1 5-3 5z"/>'],
+  ["Target tercapai",()=>fmt(P.steps)+" langkah",()=>S.steps>=P.steps,'<path d="M6 4h12v5a6 6 0 0 1-12 0zM9 20h6M12 15v5"/>'],
+  ["Pelari",()=>"Lari 3 km",()=>runKmToday()>=3,'<circle cx="15" cy="4.5" r="2"/><path d="M5 20l4-5 3 2 2-5 4 3M8 11l3-3 4 1 2 3"/>'],
+  ["Gym tuntas",()=>"Semua set hari ini",()=>{const g=gymCount();return g.total>0&&g.done>=g.total},'<path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/>'],
+  ["Terhidrasi",()=>"8 gelas air",()=>S.water>=8,'<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>'],
+  ["Makan bersih",()=>"Nilai makan A",()=>analyze().grade==="A",'<path d="M5 13l4 4L19 7"/>']
 ];
 
 /* ---------- Helpers lari ---------- */
@@ -50,35 +70,167 @@ const thumb = (pts, size) => {
   return `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true"><polyline points="${line}" fill="none" stroke="var(--or)" stroke-width="${size/18}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 };
 
-/* ---------- Render Hari Ini / Makanan / Latihan ---------- */
+/* ---------- Analisis makanan ---------- */
+function analyze() {
+  const items = S.eaten.map(e => ({ e, f: FMAP[e.id] })).filter(x => x.f);
+  const T = { k: 0, p: 0, c: 0, fa: 0, su: 0, na: 0 };
+  items.forEach(({ e, f }) => ["k","p","c","fa","su","na"].forEach(k => T[k] += (f[k] || 0) * e.q));
+  const res = { T, items, issues: [], grade: "–", score: null };
+  if (!items.length) return res;
+  const top = (key, n = 3) => items.filter(x => x.f[key] > 0).sort((a, b) => b.f[key]*b.e.q - a.f[key]*a.e.q).slice(0, n)
+    .map(x => `${x.f.n}${x.e.q > 1 ? " ×" + x.e.q : ""} (${fmt(x.f[key]*x.e.q)}${key === "k" ? " kkal" : key === "na" ? " mg" : " g"})`).join(", ");
+  const add = (sev, title, detail, fix) => res.issues.push({ sev, title, detail, fix });
+  const pT = Math.round(P.w * 1.6);
+  if (T.k > P.kcal * 1.1) add("bad", `Kalori lewat ${fmt(T.k - P.kcal)} kkal dari target`, "Penyumbang terbesar: " + top("k"), "Kurangi porsi nasi dan pilih lauk yang dibakar atau dikukus.");
+  if (T.su > 50) add("bad", `Gula ${fmt(T.su)} g, ${(T.su/25).toFixed(1).replace(".",",")}× batas ideal 25 g`, "Dari: " + top("su"), "Ganti minuman manis dengan air putih, teh, atau kopi tanpa gula.");
+  else if (T.su > 25) add("warn", `Gula ${fmt(T.su)} g, di atas batas ideal 25 g`, "Dari: " + top("su"), "Kurangi minuman dan camilan manis.");
+  const fp = T.k ? T.fa * 9 / T.k : 0;
+  if (T.k > 300 && fp > 0.38) add("bad", `Lemak ${Math.round(fp*100)}% dari kalori (ideal ≤ 30%)`, "Dari: " + top("fa"), "Hindari gorengan dan santan; pilih bakar, kukus, atau rebus.");
+  else if (T.k > 300 && fp > 0.30) add("warn", `Lemak ${Math.round(fp*100)}% dari kalori (ideal ≤ 30%)`, "Dari: " + top("fa"), "Kurangi makanan yang digoreng.");
+  if (T.na > 2300) add("bad", `Garam tinggi: natrium ${fmt(T.na)} mg (batas 2.000 mg)`, "Dari: " + top("na"), "Kurangi mi instan, makanan olahan, dan kuah asin.");
+  else if (T.na > 2000) add("warn", `Natrium ${fmt(T.na)} mg, sedikit di atas 2.000 mg`, "Dari: " + top("na"), "Kurangi kecap, saus, dan kerupuk.");
+  const fried = items.filter(x => x.f.fl.includes("g")).reduce((a, x) => a + x.e.q, 0);
+  if (fried >= 2) add(fried >= 3 ? "bad" : "warn", `${fried} porsi gorengan hari ini`, items.filter(x => x.f.fl.includes("g")).map(x => x.f.n).join(", "), "Batasi gorengan maksimal 1 porsi sehari.");
+  items.filter(x => x.f.r >= 3).sort((a, b) => b.f.r - a.f.r || b.f.k - a.f.k).slice(0, 4).forEach(x => {
+    const why = [...x.f.fl].map(c => (window.MH_FLAGS || {})[c]).filter(Boolean);
+    add(x.f.r === 4 ? "bad" : "warn", `${x.f.n}${x.e.q > 1 ? " ×" + x.e.q : ""}: ${RLBL[x.f.r].toLowerCase()}`, (why.map(w => w[0]).join(" · ") || "Kalori tinggi, gizi rendah") + ` (${fmt(x.f.k*x.e.q)} kkal)`, why.length ? "Lain kali " + why[0][1] + "." : "Ganti dengan pilihan berlabel Terbaik atau Baik.");
+  });
+  if (T.p >= pT) add("good", `Protein tercukupi: ${fmt(T.p)} g dari ${pT} g`, "Bagus untuk pemulihan otot setelah gym.", "");
+  else if (T.k > P.kcal * 0.5) add(T.p < pT * 0.6 && new Date().getHours() >= 17 ? "bad" : "warn", `Protein kurang: ${fmt(T.p)} g dari ${pT} g`, `Target 1,6 g × ${P.w} kg berat badan untuk yang rutin gym.`, `Tambah ±${fmt(pT - T.p)} g: dada ayam (31 g), telur (6 g/butir), tempe, ikan, atau whey (24 g).`);
+  const veg = items.filter(x => x.f.cat === "Sayur" || x.f.cat === "Buah").reduce((a, x) => a + x.e.q, 0);
+  if (veg >= 4) add("good", `Sayur & buah ${veg} porsi`, "Serat dan vitamin aman.", "");
+  else if (items.length >= 3) add("warn", `Sayur & buah baru ${veg} porsi (target 5)`, "Serat membantu kenyang lebih lama.", "Tambah lalapan, sayur bening, atau buah.");
+  if (!res.issues.some(i => i.sev !== "good")) add("good", "Tidak ada kesalahan berarti", "Pilihan makanan hari ini sudah baik.", "");
+  const order = { bad: 0, warn: 1, good: 2 };
+  res.issues.sort((a, b) => order[a.sev] - order[b.sev]);
+  const score = 100 - 18 * res.issues.filter(i => i.sev === "bad").length - 8 * res.issues.filter(i => i.sev === "warn").length;
+  res.score = Math.max(0, score);
+  res.grade = score >= 88 ? "A" : score >= 72 ? "B" : score >= 56 ? "C" : score >= 40 ? "D" : "E";
+  return res;
+}
+
+/* ---------- Render Hari Ini & Makanan ---------- */
 const ring = (el, r, p) => { const c = 2*Math.PI*r; el.style.strokeDasharray = c; el.style.strokeDashoffset = c*(1-Math.min(Math.max(p,0),1)); };
-let prevOn = null, filt = "all";
+let prevOn = null, catF = "Semua", rateF = -1, openFood = null, showAll = false;
+let meal = (h => h < 10 ? 0 : h < 15 ? 1 : h < 18 ? 3 : 2)(new Date().getHours());
 function render() {
-  const done = S.ex.filter(Boolean).length;
-  $("steps").textContent = fmt(S.steps); $("goal").textContent = fmt(GOAL);
+  const g = gymCount();
+  $("steps").textContent = fmt(S.steps); $("goal").textContent = fmt(P.steps);
   $("km").textContent = (S.steps*0.00075 + runKmToday()).toFixed(1).replace(".", ",") + " km";
-  $("wo").textContent = done + "/" + EXS.length; $("wt").textContent = S.water + "/8";
-  ring($("r1"),88,S.steps/GOAL); ring($("r2"),66,done/EXS.length); ring($("r3"),48,S.water/8);
+  $("wo").textContent = g.total ? g.done + "/" + g.total : "Libur"; $("wt").textContent = S.water + "/8";
+  ring($("r1"),88,S.steps/P.steps); ring($("r2"),66,g.total ? g.done/g.total : 0); ring($("r3"),48,S.water/8);
   const on = BADGES.map(b => b[2]());
   if (prevOn) on.forEach((v,i) => { if (v && !prevOn[i]) toast("Pencapaian baru: " + BADGES[i][0]); });
   prevOn = on;
   $("bcount").textContent = on.filter(Boolean).length + " dari " + BADGES.length;
-  $("badges").innerHTML = BADGES.map((b,i) => `<div class="badge${on[i]?" on":""}"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${b[3]}</svg></div><p>${b[0]}</p><em>${b[1]}</em></div>`).join("");
+  $("badges").innerHTML = BADGES.map((b,i) => `<div class="badge${on[i]?" on":""}"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${b[3]}</svg></div><p>${b[0]}</p><em>${b[1]()}</em></div>`).join("");
   $("water").innerHTML = Array.from({length:8},(_,i) => `<button class="cup${i<S.water?" on":""}" data-w="${i}" aria-label="Gelas ${i+1}"></button>`).join("");
-  const kc = S.eaten.reduce((a,i) => a + FOODS[i][1], 0);
-  $("kcal").textContent = fmt(kc); $("kbar").style.width = Math.min(kc/1800*100,100) + "%";
-  const q = $("q").value.trim().toLowerCase(), lbl = ["Boleh","Batasi","Hindari"];
-  $("foods").innerHTML = FOODS.map((f,i)=>[f,i]).filter(([f]) => (filt==="all"||f[2]==filt) && f[0].toLowerCase().includes(q)).map(([f,i]) => {
-    const d = S.eaten.includes(i);
-    return `<div class="food"><span class="tag t${f[2]}">${lbl[f[2]]}</span><div class="fn"><b>${f[0]}</b><span>± ${f[1]} kkal / porsi</span></div><button class="add${d?" done":""}" data-e="${i}" aria-label="${d?"Hapus":"Catat"} ${f[0]}">${d?"✓":"+"}</button></div>`;
-  }).join("") || '<p class="empty">Tidak ada makanan yang cocok.</p>';
-  $("exs").innerHTML = EXS.map((e,i) => `<div class="ex${S.ex[i]?" done":""}"><button class="chk${S.ex[i]?" on":""}" data-x="${i}" aria-label="Tandai ${e[0]}">${S.ex[i]?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>':""}</button><div class="fn"><b>${e[0]}</b><span>${e[1]}</span></div></div>`).join("");
-  $("wpct").textContent = Math.round(done/EXS.length*100); $("wbar").style.width = done/EXS.length*100 + "%";
   const last = RUNS[0];
   $("lastRun").hidden = !last;
   if (last) $("lastRun").innerHTML = `${thumb(last.pts,64)}<div><div class="sub">Lari terakhir · ${esc(new Date(last.start).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"short"}))}</div><b style="font-size:20px">${km(last.dist)} km</b> <span class="sub">· ${clock(last.dur)} · ${pace(last.dur,last.dist)} /km</span></div>`;
+  renderFood();
   saveDay();
 }
+function renderFood() {
+  const A = analyze(), T = A.T, pT = Math.round(P.w * 1.6);
+  $("kcal").textContent = fmt(T.k); $("kcalT").textContent = fmt(P.kcal);
+  $("kbar").style.width = Math.min(T.k/P.kcal*100,100) + "%";
+  $("kbar").style.background = T.k > P.kcal*1.1 ? "var(--rd)" : "";
+  const gr = $("grade"); gr.textContent = A.grade; gr.className = "grade" + (A.grade !== "–" ? " g" + A.grade : "");
+  const mac = (n, v, t, unit, lim) => { const over = lim ? v > t : false, ok = !lim && v >= t; return `<div class="mac${over?" over":ok?" ok":""}">${n} <b>${fmt(v)}</b> / ${fmt(t)} ${unit}<div class="bar"><i style="width:${Math.min(v/t*100,100)}%"></i></div></div>`; };
+  $("macros").innerHTML = mac("Protein", T.p, pT, "g", false) + mac("Gula", T.su, 25, "g", true) + mac("Lemak", T.fa, Math.round(P.kcal*0.3/9), "g", true) + mac("Natrium", T.na, 2000, "mg", true);
+  $("evalSub").textContent = A.score == null ? "" : `skor ${A.score}/100`;
+  $("evals").innerHTML = A.issues.length ? A.issues.map(i => `<div class="ev"><div class="sv ${i.sev}">${i.sev === "good" ? "✓" : "!"}</div><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span>${i.fix ? `<span class="fix">${esc(i.fix)}</span>` : ""}</div></div>`).join("")
+    : '<p class="empty">Catat makanan yang Anda makan di bawah. Saya akan hitung kalori, gula, lemak, garam, dan protein, lalu tunjukkan bagian mana yang perlu diperbaiki.</p>';
+  $("logSub").textContent = A.items.length ? `${A.items.reduce((a, x) => a + x.e.q, 0)} porsi` : "";
+  $("log").innerHTML = A.items.length ? MEALS.map((m, mi) => {
+    const rows = A.items.filter(x => x.e.m === mi); if (!rows.length) return "";
+    return `<div class="mealh">${m} · ${fmt(rows.reduce((a, x) => a + x.f.k*x.e.q, 0))} kkal</div>` + rows.map(({ e, f }) => `<div class="food"><span class="tag ${RCLS[f.r]}">${RLBL[f.r]}</span><div class="fn"><b>${esc(f.n)}</b><span>${e.q} × ${esc(f.por)} · ${fmt(f.k*e.q)} kkal</span></div><div class="qty"><button data-dec="${S.eaten.indexOf(e)}" aria-label="Kurangi">−</button><b>${e.q}</b><button data-inc="${S.eaten.indexOf(e)}" aria-label="Tambah">+</button></div></div>`).join("");
+  }).join("") : '<p class="empty">Belum ada yang dicatat hari ini.</p>';
+  document.querySelectorAll("#mealSeg button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.m === meal));
+  const cats = ["Semua", ...new Set([...FOODS, ...CUSTOM].map(f => f.cat))];
+  $("cats").innerHTML = cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === catF}">${esc(c)}</button>`).join("");
+  $("rates").innerHTML = [-1,0,1,2,3,4].map(r => `<button data-rate="${r}" aria-pressed="${r === rateF}">${r < 0 ? "Semua nilai" : RLBL[r]}</button>`).join("");
+  const q = $("q").value.trim().toLowerCase();
+  const list = [...CUSTOM, ...FOODS].filter(f => (catF === "Semua" || f.cat === catF) && (rateF < 0 || f.r === rateF) && (f.n.toLowerCase().includes(q) || f.cat.toLowerCase().includes(q)))
+    .sort((a, b) => a.r - b.r || a.k - b.k);
+  const lim = showAll || q || catF !== "Semua" || rateF >= 0 ? list.length : 25;
+  $("foods").innerHTML = list.slice(0, lim).map(f => {
+    const why = [...f.fl].map(c => (window.MH_FLAGS || {})[c]).filter(Boolean);
+    const det = openFood === f.id ? `<div class="fdet"><div class="nut"><span>${fmt(f.k)} kkal</span><span>Protein ${fmt(f.p)} g</span><span>Karbo ${fmt(f.c)} g</span><span>Lemak ${fmt(f.fa)} g</span><span>Gula ${fmt(f.su)} g</span><span>Natrium ${fmt(f.na)} mg</span></div>${why.map(w => `<p>• ${w[0]}: ${w[1]}.</p>`).join("")}${f.custom ? `<p><button class="sec" data-delc="${esc(f.id)}" style="min-height:36px">Hapus dari daftar saya</button></p>` : ""}</div>` : "";
+    return `<div class="food" data-open="${esc(f.id)}"><span class="tag ${RCLS[f.r]}">${RLBL[f.r]}</span><div class="fn"><b>${esc(f.n)}</b><span>${esc(f.por)} · ${fmt(f.k)} kkal${f.p >= 15 ? ` · protein ${fmt(f.p)} g` : ""}</span></div><button class="add" data-add="${esc(f.id)}" aria-label="Catat ${esc(f.n)}">+</button></div>${det}`;
+  }).join("") + (lim < list.length ? `<button class="sec wide" data-all="1" style="margin:10px 0">Tampilkan semua (${list.length} makanan)</button>` : "") || '<p class="empty">Tidak ketemu. Tambahkan sendiri lewat formulir di bawah.</p>';
+}
+function addFood(id) {
+  const ex = S.eaten.find(e => e.id === id && e.m === meal);
+  if (ex) ex.q++; else S.eaten.push({ id, q: 1, m: meal });
+  const f = FMAP[id]; toast(`${f.n} dicatat (${MEALS[meal].toLowerCase()})`);
+  render();
+}
+
+/* ---------- Gym ---------- */
+let gymSel = wd(new Date()), restEnd = 0, restDur = 0, restTick = null;
+const lastPerf = exId => {
+  const k = dkey(new Date());
+  const ds = Object.keys(G.logs).filter(d => d < k && G.logs[d][exId] && G.logs[d][exId].some(s => s && s[2])).sort();
+  if (!ds.length) return null;
+  const d = ds[ds.length - 1], sets = G.logs[d][exId].filter(s => s && s[2]);
+  const best = sets.reduce((a, s) => (+s[0] || 0) > (+a[0] || 0) ? s : a, sets[0]);
+  return { d, kg: best[0], reps: best[1] };
+};
+function renderGym() {
+  const sc = sched(), ti = wd(new Date());
+  $("progs").innerHTML = Object.entries(PROGS).map(([k, p]) => `<button data-prog="${k}" aria-pressed="${!G.custom && G.prog === k}">${p[0]} · ${p[1]}</button>`).join("") + (G.custom ? `<button aria-pressed="true" data-prog="custom">Jadwal saya</button>` : "");
+  $("week").innerHTML = DAYS.map((d, i) => { const s = SESS[sc[i]] || SESS.rest; return `<button class="day${i === ti ? " today" : ""}${sc[i] === "rest" ? " rest" : ""}" data-day="${i}" aria-pressed="${i === gymSel}"><span>${d.slice(0,3)}</span><b>${new Date(Date.now() + (i - ti) * 864e5).getDate()}</b><small>${s[0]}</small></button>`; }).join("");
+  const sid = sc[gymSel], s = SESS[sid] || SESS.rest, isToday = gymSel === ti;
+  const tom = SESS[sc[(ti + 1) % 7]] || SESS.rest;
+  const label = isToday ? "Hari ini" : gymSel === (ti + 1) % 7 ? "Besok" : DAYS[gymSel];
+  const nSets = s[2].reduce((a, e) => a + e[1], 0), mins = Math.round(s[2].reduce((a, e) => a + e[1] * (45 + e[3]), 0) / 60) + 10;
+  const g = gymCount();
+  $("sessHead").innerHTML = `<div class="sub">${label}</div><h3>${s[0]}</h3><div class="sub">${s[1]}${s[2].length ? ` · ${s[2].length} gerakan · ${nSets} set · ±${mins} menit` : ""}</div>${isToday && g.total ? `<div class="bar"><i style="width:${g.done/g.total*100}%"></i></div><div class="last">${g.done} dari ${g.total} set selesai</div>` : ""}<span class="tomorrow">Besok: ${tom[0]}${tom[2].length ? " · " + tom[1] : ""}</span>`;
+  const lg = (G.logs[dkey(new Date())] || {});
+  $("exList").innerHTML = !s[2].length ? `<div class="card restday"><h3>Hari istirahat</h3><p class="sub">Otot tumbuh saat istirahat. Jalan santai 20–30 menit, peregangan, tidur 7–9 jam, dan cukupi protein.</p></div>`
+    : s[2].map(([id, sets, reps, rest], n) => {
+      const x = EXL[id]; if (!x) return "";
+      const L = lg[id] || [], lp = lastPerf(id), done = L.filter(z => z && z[2]).length;
+      const rows = isToday ? `<div class="sets"><span class="hd">Set</span><span class="hd">Beban (kg)</span><span class="hd">Repetisi</span><span></span>${Array.from({ length: sets }, (_, k) => { const v = L[k] || []; return `<span class="no">${k+1}</span><input type="number" inputmode="decimal" min="0" step="0.5" data-ex="${id}" data-set="${k}" data-f="0" value="${v[0] ?? ""}" placeholder="${lp ? lp.kg : "kg"}" aria-label="Beban set ${k+1}"><input type="number" inputmode="numeric" min="0" data-ex="${id}" data-set="${k}" data-f="1" value="${v[1] ?? ""}" placeholder="${esc(String(reps).split(/[–/ ]/)[0])}" aria-label="Repetisi set ${k+1}"><button class="chk${v[2] ? " on" : ""}" data-done="${id}" data-set="${k}" data-rest="${rest}" aria-label="Set ${k+1} selesai">${v[2] ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>' : ""}</button>`; }).join("")}</div>` : "";
+      return `<div class="gx${isToday && done >= sets ? " donex" : ""}"><div class="exh"><div class="exn">${n+1}</div><div><h4>${x[0]}</h4><div class="meta">${sets} set × ${reps}${rest ? ` · istirahat ${clock(rest)}` : ""}</div><div class="meta">${x[1]} · ${x[2]}</div></div></div><details class="how"><summary>Cara melakukan</summary><ol>${x[3].map(t => `<li>${t}</li>`).join("")}</ol><p>Hindari: ${x[4]}</p></details>${rows}${lp ? `<div class="last">Terakhir (${new Date(lp.d).toLocaleDateString("id-ID",{weekday:"short",day:"numeric",month:"short"})}): ${esc(lp.kg || "–")} kg × ${esc(lp.reps || "–")}. Coba naikkan sedikit bila semua set terasa mudah.</div>` : ""}</div>`;
+    }).join("") + (isToday ? "" : '<p class="note">Ini pratinjau. Beban dan repetisi dicatat pada hari latihannya.</p>');
+  const opts = Object.entries(SESS).map(([k, v]) => [k, v[0] + (v[2].length ? " · " + v[1] : "")]);
+  $("sched").innerHTML = DAYS.map((d, i) => `<label>${d}<select data-sch="${i}">${opts.map(([k, n]) => `<option value="${k}"${sc[i] === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`).join("");
+}
+function restUI() {
+  const left = Math.max(0, (restEnd - Date.now()) / 1000);
+  $("restT").textContent = clock(Math.ceil(left));
+  $("restBar").style.width = (restDur ? left / restDur * 100 : 0) + "%";
+  if (left <= 0) { stopRest(); toast("Waktunya set berikutnya"); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+}
+function startRest(sec) { if (!sec) return; restDur = sec; restEnd = Date.now() + sec * 1000; $("rest").hidden = false; document.body.classList.add("resting"); clearInterval(restTick); restTick = setInterval(restUI, 250); restUI(); }
+function stopRest() { clearInterval(restTick); restTick = null; $("rest").hidden = true; document.body.classList.remove("resting"); }
+$("restSkip").onclick = stopRest;
+$("restAdd").onclick = () => { restEnd += 30000; restDur += 30; restUI(); };
+$("exList").addEventListener("input", e => {
+  const t = e.target; if (!t.dataset.ex) return;
+  const k = dkey(new Date()); G.logs[k] = G.logs[k] || {}; const L = G.logs[k][t.dataset.ex] = G.logs[k][t.dataset.ex] || [];
+  const r = L[+t.dataset.set] = L[+t.dataset.set] || [null, null, false];
+  r[+t.dataset.f] = t.value === "" ? null : +t.value; saveGym();
+});
+$("exList").addEventListener("click", e => {
+  const b = e.target.closest("[data-done]"); if (!b) return;
+  const id = b.dataset.done, i = +b.dataset.set, k = dkey(new Date());
+  G.logs[k] = G.logs[k] || {}; const L = G.logs[k][id] = G.logs[k][id] || [];
+  const r = L[i] = L[i] || [null, null, false];
+  const card = b.closest(".gx"), ins = card.querySelectorAll(`input[data-set="${i}"]`);
+  if (r[0] == null && ins[0].placeholder !== "kg") r[0] = +ins[0].placeholder || null;
+  if (r[1] == null) r[1] = +ins[1].placeholder || null;
+  r[2] = !r[2]; saveGym();
+  if (r[2]) startRest(+b.dataset.rest);
+  renderGym(); render();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.sch !== undefined) { const sc = [...sched()]; sc[+t.dataset.sch] = t.value; G.custom = sc; saveGym(); renderGym(); render(); }
+});
 
 /* ---------- Pedometer (sensor gerak) ---------- */
 let pedoOn = false, lp = 9.8, base = 9.8, above = false, lastStep = 0;
@@ -289,34 +441,59 @@ $("history").addEventListener("click", e => {
 });
 
 /* ---------- Navigasi & interaksi ---------- */
-const TITLES = { today: "Hari ini", run: "Lari", food: "Makanan", work: "Latihan" };
+const TITLES = { today: "Hari ini", run: "Lari", food: "Makanan", gym: "Gym" };
 function go(v) {
+  if (!TITLES[v]) v = "today";
   Object.keys(TITLES).forEach(n => $("v-" + n).hidden = n !== v);
   document.querySelectorAll("nav button").forEach(b => b.dataset.v === v ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"));
   $("ttl").textContent = TITLES[v]; scrollTo(0, 0);
   if (v === "run") { ensureMap(); if (R.state === "idle" && RUNS[0] && !viewLine) showRoute(RUNS[0].pts); startGps(); }
   else if (R.state === "idle") { stopGps(); setGps("", "GPS belum aktif"); }
+  if (v === "gym") { gymSel = wd(new Date()); renderGym(); }
   if (history.replaceState) history.replaceState(null, "", "#" + v);
 }
 document.addEventListener("click", e => {
-  const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.w !== undefined) { const i = +t.dataset.w; S.water = S.water === i+1 ? i : i+1; render(); }
-  else if (t.dataset.e !== undefined) { const i = +t.dataset.e; S.eaten = S.eaten.includes(i) ? S.eaten.filter(x => x !== i) : [...S.eaten, i]; render(); }
-  else if (t.dataset.x !== undefined) { const i = +t.dataset.x; S.ex[i] = !S.ex[i]; render(); }
-  else if (t.dataset.f) { filt = t.dataset.f; document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b === t)); render(); }
-  else if (t.dataset.v) go(t.dataset.v);
+  const t = e.target.closest("button");
+  if (!t) { const row = e.target.closest("[data-open]"); if (row) { openFood = openFood === row.dataset.open ? null : row.dataset.open; renderFood(); } return; }
+  const d = t.dataset;
+  if (d.w !== undefined) { const i = +d.w; S.water = S.water === i+1 ? i : i+1; render(); }
+  else if (d.add) addFood(d.add);
+  else if (d.inc !== undefined) { S.eaten[+d.inc].q++; render(); }
+  else if (d.dec !== undefined) { const e2 = S.eaten[+d.dec]; if (--e2.q <= 0) S.eaten.splice(+d.dec, 1); render(); }
+  else if (d.m !== undefined) { meal = +d.m; renderFood(); }
+  else if (d.cat) { catF = d.cat; renderFood(); }
+  else if (d.all) { showAll = true; renderFood(); }
+  else if (d.rate !== undefined) { rateF = +d.rate; renderFood(); }
+  else if (d.delc) { CUSTOM = CUSTOM.filter(f => f.id !== d.delc); S.eaten = S.eaten.filter(x => x.id !== d.delc); store("mh_custom", CUSTOM); remap(); render(); toast("Dihapus dari daftar"); }
+  else if (d.prog) { if (d.prog !== "custom") { G.prog = d.prog; G.custom = null; saveGym(); renderGym(); render(); toast("Program: " + PROGS[d.prog][0]); } }
+  else if (d.day !== undefined) { gymSel = +d.day; renderGym(); }
+  else if (d.v) go(d.v);
 });
-$("q").addEventListener("input", render);
-$("reset").onclick = e => {
-  if (e.target.dataset.arm && Date.now() - e.target.dataset.arm < 3000) { S = { day: today(), steps: 0, water: 0, ex: EXS.map(() => false), eaten: [] }; prevOn = null; render(); toast("Data hari ini direset"); e.target.textContent = "Reset data hari ini"; delete e.target.dataset.arm; }
-  else { e.target.dataset.arm = Date.now(); e.target.textContent = "Ketuk lagi untuk reset"; }
+$("q").addEventListener("input", renderFood);
+$("cf").addEventListener("submit", e => {
+  e.preventDefault();
+  const n = $("cfN").value.trim(); if (!n) return;
+  const v = id => Math.max(0, +$(id).value || 0);
+  const f = { id: "c" + Date.now(), n, cat: "Buatan saya", por: "1 porsi", k: v("cfK"), p: v("cfP"), c: v("cfC"), fa: v("cfF"), su: v("cfS"), na: 0, r: +$("cfR").value, fl: "", custom: true };
+  CUSTOM.unshift(f); store("mh_custom", CUSTOM); remap();
+  e.target.reset(); addFood(f.id);
+});
+const profIn = () => {
+  $("pW").value = P.w; $("pK").value = P.kcal; $("pS").value = P.steps;
+  $("pP").textContent = Math.round(P.w * 1.6) + " g/hari";
 };
+$("prof").addEventListener("change", () => {
+  const n = (id, lo, hi, d) => { const x = +$(id).value; return x >= lo && x <= hi ? x : d; };
+  P.w = n("pW", 30, 250, P.w); P.kcal = n("pK", 1000, 5000, P.kcal); P.steps = n("pS", 1000, 40000, P.steps);
+  saveProf(); profIn(); render();
+});
+$("prof").addEventListener("submit", e => e.preventDefault());
 // Ganti hari otomatis bila aplikasi dibiarkan terbuka melewati tengah malam
-setInterval(() => { if (S.day !== today()) { S = { day: today(), steps: 0, water: 0, ex: EXS.map(() => false), eaten: [] }; prevOn = null; render(); } }, 60000);
+setInterval(() => { if (S.day !== today()) { S = newDay(); prevOn = null; render(); renderGym(); } }, 60000);
 
 /* ---------- Mulai ---------- */
 $("date").textContent = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
-render(); renderHistory(); runUI();
+profIn(); render(); renderHistory(); runUI(); renderGym();
 const start = (location.hash || "").slice(1);
 if (R.state !== "idle") {        // lanjutkan lari yang terputus (mis. aplikasi tertutup)
   go("run");
@@ -324,7 +501,7 @@ if (R.state !== "idle") {        // lanjutkan lari yang terputus (mis. aplikasi 
   if (liveLine) R.pts.forEach(p => liveLine.addLatLng([p[0],p[1]]));
   startGps(); keepAwake(R.state === "running"); tick = setInterval(runUI, 1000); runUI();
   toast("Melanjutkan lari yang belum selesai");
-} else if (TITLES[start]) go(start);
+} else if (TITLES[start]) go(start); else if (start === "work") go("gym");
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").catch(() => {});

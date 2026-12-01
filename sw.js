@@ -1,10 +1,11 @@
 // Maha Health service worker: menyimpan file aplikasi agar bisa dibuka offline.
-const CACHE = "maha-health-v1";
+const CACHE = "maha-health-v2";
 const SHELL = [
   "./",
   "./index.html",
   "./app.css",
   "./app.js",
+  "./data.js",
   "./manifest.webmanifest",
   "./vendor/leaflet/leaflet.js",
   "./vendor/leaflet/leaflet.css",

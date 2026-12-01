@@ -8,7 +8,8 @@ Aplikasi PWA untuk iPhone: langkah harian, rekam lari dengan GPS (ekspor GPX), d
 |---|---|
 | `index.html` | Halaman aplikasi |
 | `app.css` | Tampilan (font Plus Jakarta Sans, mode gelap otomatis) |
-| `app.js` | Logika: pedometer, GPS, ekspor GPX, makanan, latihan |
+| `app.js` | Logika: pedometer, GPS, ekspor GPX, evaluasi makanan, gym |
+| `data.js` | Database makanan, gerakan gym, dan program latihan |
 | `manifest.webmanifest` | Nama & ikon saat dipasang ke Layar Utama |
 | `sw.js` | Service worker agar aplikasi bisa dibuka offline |
 | `icons/` | Ikon aplikasi |
@@ -16,15 +17,21 @@ Aplikasi PWA untuk iPhone: langkah harian, rekam lari dengan GPS (ekspor GPX), d
 
 ## Cara memasang di iPhone
 
-GPS dan sensor langkah **wajib lewat HTTPS**, jadi folder ini harus di-hosting dulu. Cara termudah (gratis):
+GPS dan sensor langkah **wajib lewat HTTPS**, jadi folder ini harus di-hosting dulu. Rekomendasi: **Cloudflare Pages** (gratis, tanpa watermark/banner).
 
-1. Di komputer, buka **https://app.netlify.com/drop**.
-2. Seret folder `maha-health` ke halaman itu. Anda akan mendapat alamat seperti `https://nama-acak.netlify.app`.
-3. Di iPhone, buka alamat itu dengan **Safari**.
-4. Ketuk tombol **Bagikan**, lalu **Tambahkan ke Layar Utama**, lalu **Tambah**.
-5. Buka **Maha Health** dari Layar Utama, bukan dari Safari.
+1. Daftar gratis di **https://dash.cloudflare.com/sign-up**.
+2. Menu **Workers & Pages** > **Create** > tab **Pages** > **Upload assets** (Drag and drop your files).
+3. Nama proyek: `maha-health`, lalu seret folder `maha-health` > **Deploy site**.
+   Alamatnya: `https://maha-health.pages.dev` (bila nama sudah dipakai, Cloudflare menambah akhiran).
+4. Di iPhone, buka alamat itu dengan **Safari**.
+5. Ketuk **Bagikan** > **Tambahkan ke Layar Utama** > **Tambah**.
+6. Buka **Maha Health** dari Layar Utama. Tampil layar penuh, tanpa bilah alamat.
 
-Alternatif: GitHub Pages atau Vercel. Hosting apa pun yang memakai HTTPS bisa dipakai.
+Update aplikasi: di proyek Cloudflare Pages > **Create new deployment** > seret folder lagi.
+
+Alternatif tanpa watermark: **GitHub Pages** (repo publik > Settings > Pages > Deploy from branch `main` / root) dengan alamat `https://username.github.io/maha-health/`.
+
+Domain sendiri (mis. `health.mahadigital.com`): Cloudflare Pages > proyek > **Custom domains**.
 
 ## Izin yang diminta
 
@@ -47,7 +54,7 @@ Lalu di browser buka strava.com > tombol **+** > **Unggah aktivitas** > **File**
 
 ## Mengubah isi
 
-- Target langkah: `GOAL` di `app.js`.
-- Daftar makanan: array `FOODS` di `app.js` (`[nama, kkal, 0=boleh 1=batasi 2=hindari]`).
-- Latihan: array `EXS` di `app.js`.
-- Setelah mengubah file, naikkan `CACHE` di `sw.js` (misal `maha-health-v2`) agar iPhone memuat versi baru.
+- Target langkah, kalori, dan berat badan: di aplikasi, tab **Hari ini** > **Profil & target**.
+- Daftar makanan: `MH_FOODS` di `data.js` (`[nama, kategori, porsi, kkal, protein, karbo, lemak, gula, natrium, nilai 0–4, flag]`). Makanan juga bisa ditambah langsung dari aplikasi.
+- Gerakan gym: `MH_EX`. Isi sesi latihan: `MH_SESS`. Program mingguan: `MH_PROGRAMS` (semuanya di `data.js`). Jadwal per hari juga bisa diatur dari aplikasi.
+- Setelah mengubah file, naikkan `CACHE` di `sw.js` (misal `maha-health-v3`) agar iPhone memuat versi baru.

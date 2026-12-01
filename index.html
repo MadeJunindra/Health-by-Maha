@@ -41,7 +41,7 @@
       </div>
       <div class="legend">
         <div><b id="km">0 km</b><span><i class="dot" style="background:var(--or)"></i>Jarak</span></div>
-        <div><b id="wo">0/5</b><span><i class="dot" style="background:var(--gr)"></i>Latihan</span></div>
+        <div><b id="wo">0/0</b><span><i class="dot" style="background:var(--gr)"></i>Set gym</span></div>
         <div><b id="wt">0/8</b><span><i class="dot" style="background:var(--bl)"></i>Air</span></div>
       </div>
       <div class="row">
@@ -58,6 +58,14 @@
 
     <h2>Minum air <small>tap gelas</small></h2>
     <div class="card"><div class="water" id="water"></div></div>
+
+    <h2>Profil & target</h2>
+    <div class="card"><form class="prof" id="prof">
+      <label>Berat badan (kg)<input id="pW" type="number" inputmode="decimal" min="30" max="250"></label>
+      <label>Target kalori (kkal)<input id="pK" type="number" inputmode="numeric" min="1000" max="5000"></label>
+      <label>Target langkah<input id="pS" type="number" inputmode="numeric" min="1000" max="40000" step="500"></label>
+      <label>Target protein<output id="pP"></output></label>
+    </form></div>
   </section>
 
   <!-- LARI -->
@@ -85,42 +93,75 @@
   <!-- MAKANAN -->
   <section id="v-food" hidden>
     <div class="card">
-      <div class="sub">Kalori masuk</div>
-      <div class="kc"><span id="kcal">0</span> <span class="sub">/ 1.800 kkal</span></div>
+      <div class="scorehead">
+        <div><div class="sub">Kalori masuk hari ini</div><div class="kc"><span id="kcal">0</span> <span class="sub">/ <span id="kcalT">1.800</span> kkal</span></div></div>
+        <div class="grade" id="grade" aria-label="Nilai makan hari ini">–</div>
+      </div>
       <div class="bar"><i id="kbar"></i></div>
+      <div class="macros" id="macros"></div>
     </div>
-    <input type="search" id="q" placeholder="Cari makanan, mis. tempe" aria-label="Cari makanan">
-    <div class="seg" role="group" aria-label="Filter makanan">
-      <button data-f="all" aria-pressed="true">Semua</button>
-      <button data-f="0" aria-pressed="false">Boleh</button>
-      <button data-f="1" aria-pressed="false">Batasi</button>
-      <button data-f="2" aria-pressed="false">Hindari</button>
+
+    <h2>Evaluasi hari ini <small id="evalSub"></small></h2>
+    <div class="card list evals" id="evals"></div>
+
+    <h2>Yang masuk hari ini <small id="logSub"></small></h2>
+    <div class="card list" id="log"></div>
+
+    <h2>Tambah makanan <small>terbaik → terburuk</small></h2>
+    <div class="seg meal" role="group" aria-label="Waktu makan" id="mealSeg">
+      <button data-m="0">Pagi</button><button data-m="1">Siang</button><button data-m="2">Malam</button><button data-m="3">Camilan</button>
     </div>
+    <input type="search" id="q" placeholder="Cari makanan, mis. lele" aria-label="Cari makanan">
+    <div class="chips" id="cats"></div>
+    <div class="chips" id="rates"></div>
     <div class="card list" id="foods"></div>
-    <p class="note">Kalori per porsi adalah perkiraan umum. Sesuaikan dengan saran ahli gizi Anda.</p>
+    <details class="card custom">
+      <summary>Makanan tidak ada di daftar? Tambahkan sendiri</summary>
+      <form id="cf" autocomplete="off">
+        <label class="wide2">Nama makanan<input id="cfN" required maxlength="60" placeholder="mis. Pecel lele Bu Tini"></label>
+        <label>Kalori (kkal)<input id="cfK" type="number" inputmode="numeric" min="0" max="3000" required></label>
+        <label>Protein (g)<input id="cfP" type="number" inputmode="decimal" min="0" max="300"></label>
+        <label>Karbo (g)<input id="cfC" type="number" inputmode="decimal" min="0" max="500"></label>
+        <label>Lemak (g)<input id="cfF" type="number" inputmode="decimal" min="0" max="300"></label>
+        <label>Gula (g)<input id="cfS" type="number" inputmode="decimal" min="0" max="300"></label>
+        <label>Penilaian<select id="cfR"><option value="0">Terbaik</option><option value="1">Baik</option><option value="2" selected>Batasi</option><option value="3">Hindari</option><option value="4">Terburuk</option></select></label>
+        <button class="pri wide2" type="submit">Simpan & catat</button>
+      </form>
+    </details>
+    <p class="note">Nilai gizi adalah perkiraan per porsi umum. Untuk target khusus, konsultasikan dengan ahli gizi.</p>
   </section>
 
-  <!-- LATIHAN -->
-  <section id="v-work" hidden>
-    <div class="card">
-      <div class="sub">Full body · 35 menit</div>
-      <div class="kc"><span id="wpct">0</span>% selesai</div>
-      <div class="bar"><i id="wbar"></i></div>
-    </div>
-    <div class="card list" id="exs"></div>
-    <button class="sec wide" id="reset">Reset data hari ini</button>
+  <!-- GYM -->
+  <section id="v-gym" hidden>
+    <div class="chips" id="progs" role="group" aria-label="Program latihan"></div>
+    <div class="week" id="week"></div>
+    <div class="card sesscard" id="sessHead"></div>
+    <div id="exList"></div>
+    <details class="card custom">
+      <summary>Atur jadwal mingguan</summary>
+      <div class="sched" id="sched"></div>
+    </details>
   </section>
+
+</div>
+
+<div class="resttimer" id="rest" hidden>
+  <div><div class="sub">Istirahat</div><b id="restT">0:00</b></div>
+  <div class="bar"><i id="restBar"></i></div>
+  <button class="sec" id="restAdd">+30 dtk</button>
+  <button class="pri" id="restSkip">Lewati</button>
 </div>
 
 <nav aria-label="Menu utama">
   <button data-v="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>Hari ini</button>
   <button data-v="run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4.5" r="2"/><path d="M5 20l4-5 3 2 2-5 4 3M8 11l3-3 4 1 2 3"/></svg>Lari</button>
   <button data-v="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 3v8a3 3 0 0 0 3 3v7M7 3v5M10 3v5M17 3c-2 2-3 5-3 8h3v10"/></svg>Makanan</button>
-  <button data-v="work"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg>Latihan</button>
+  <button data-v="gym"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg>Gym</button>
 </nav>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
