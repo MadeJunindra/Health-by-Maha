@@ -135,21 +135,51 @@
   <section id="v-gym" hidden>
     <div class="chips" id="progs" role="group" aria-label="Program latihan"></div>
     <div class="week" id="week"></div>
-    <div class="card sesscard" id="sessHead"></div>
+    <div class="ghero" id="sessHead"></div>
+    <h2>Gerakan <small id="exSub"></small></h2>
     <div id="exList"></div>
     <details class="card custom">
       <summary>Atur jadwal mingguan</summary>
       <div class="sched" id="sched"></div>
     </details>
+    <div class="startbar" id="startBar"><button class="startbtn" id="startW">Mulai latihan ▶</button></div>
   </section>
 
 </div>
 
-<div class="resttimer" id="rest" hidden>
-  <div><div class="sub">Istirahat</div><b id="restT">0:00</b></div>
-  <div class="bar"><i id="restBar"></i></div>
-  <button class="sec" id="restAdd">+30 dtk</button>
-  <button class="pri" id="restSkip">Lewati</button>
+<div class="player" id="player" hidden role="dialog" aria-modal="true" aria-label="Sesi latihan">
+  <div class="ptop">
+    <button class="pic" id="pClose" aria-label="Tutup">✕</button>
+    <div class="ptitle"><b id="pSess"></b><span id="pClock">00:00</span></div>
+    <button class="pfin" id="pFinish">Selesai</button>
+  </div>
+  <div id="pMain">
+    <div class="stage">
+      <svg id="pFig" viewBox="0 -30 300 230" aria-label="Animasi gerakan"></svg>
+      <button class="pnav prev" id="pPrev" aria-label="Gerakan sebelumnya">‹</button>
+      <button class="pnav next" id="pNext" aria-label="Gerakan berikutnya">›</button>
+      <div class="prest" id="pRest" hidden>
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#2b2e35" stroke-width="8"/><circle id="pRestRing" cx="60" cy="60" r="52" fill="none" stroke="#ff5a1f" stroke-width="8" stroke-linecap="round" transform="rotate(-90 60 60)"/></svg>
+        <div class="prt"><span>Istirahat</span><b id="pRestT">0:00</b><small id="pRestNext"></small></div>
+        <div class="prb"><button id="pRestAdd">+30 dtk</button><button id="pRestSkip">Lewati</button></div>
+      </div>
+    </div>
+    <div class="pthumbs" id="pThumbs"></div>
+    <div class="pcard">
+      <h3 id="pName"></h3>
+      <div class="pmeta" id="pMeta"></div>
+      <div class="pmus" id="pMus"></div>
+      <div class="steppers">
+        <div class="stp" id="pKgBox"><span>Beban</span><div><button data-st="kg:-2.5" aria-label="Kurangi beban">−</button><b><span id="pKg">0</span> <small>kg</small></b><button data-st="kg:2.5" aria-label="Tambah beban">+</button></div></div>
+        <div class="stp"><span>Target</span><div><button data-st="rep:-1" aria-label="Kurangi">−</button><b><span id="pRep">10</span> <small id="pRepU">rep</small></b><button data-st="rep:1" aria-label="Tambah">+</button></div></div>
+      </div>
+      <div class="pdots" id="pDots"></div>
+      <div class="plast" id="pLast"></div>
+      <button class="logbtn" id="pLog">Catat set</button>
+      <details class="phow" id="pHow"></details>
+    </div>
+  </div>
+  <div class="psum" id="pSum" hidden></div>
 </div>
 
 <nav aria-label="Menu utama">
@@ -162,6 +192,8 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="data.js"></script>
+<script src="anim.js"></script>
+<script src="figure.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

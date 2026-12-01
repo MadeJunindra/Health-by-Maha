@@ -31,13 +31,14 @@ let RUNS = load("mh_runs", []);
 
 /* Gym */
 const EXL = window.MH_EX || {}, SESS = window.MH_SESS || {}, PROGS = window.MH_PROGRAMS || {};
-const G = Object.assign({ prog: "ppl", custom: null, logs: {} }, load("mh_gym", {}));
+const G = Object.assign({ prog: "ppl", custom: null, logs: {}, daySess: {} }, load("mh_gym", {}));
+if (!G.daySess) G.daySess = {};
 const saveGym = () => store("mh_gym", G);
 const dkey = d => { const p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
 const wd = d => (d.getDay() + 6) % 7;              // Senin = 0
 const DAYS = ["Senin","Selasa","Rabu","Kamis","Jumat","Sabtu","Minggu"];
 const sched = () => G.custom || (PROGS[G.prog] || PROGS.ppl)[2];
-const todaySess = () => SESS[sched()[wd(new Date())]] || SESS.rest;
+const todaySess = () => SESS[G.daySess[dkey(new Date())] || sched()[wd(new Date())]] || SESS.rest;
 const gymCount = () => {
   const s = todaySess(), lg = G.logs[dkey(new Date())] || {};
   const total = s[2].reduce((a, e) => a + e[1], 0);
@@ -169,67 +170,171 @@ function addFood(id) {
 }
 
 /* ---------- Gym ---------- */
-let gymSel = wd(new Date()), restEnd = 0, restDur = 0, restTick = null;
+const ANIM = window.MH_ANIM || {}, MUS = window.MH_MUS || {}, MUSN = window.MH_MUSNAME || {}, BW = new Set(window.MH_BW || []);
+const HOTSEG = { chest:"chest", abs:"abs", oblique:"abs", traps:"back", upperback:"back", lats:"back", lowerback:"back", delt:"delt", reardelt:"delt", biceps:"ua", triceps:"ua", forearm:"fa", glutes:"glute", quads:"th", hams:"th", calves:"sh" };
+const specOf = id => ANIM[id] ? { ...ANIM[id], hot: (MUS[id] || []).map(m => HOTSEG[m]) } : null;
+const figSvg = (id, k, cls = "") => { const s = specOf(id); return s ? `<svg class="${cls}" viewBox="0 -30 300 230" aria-hidden="true">${MHFig.svg(s, k)}</svg>` : ""; };
+const repNum = r => { const m = String(r).match(/\d+/g); return m ? +m[m.length > 1 ? 1 : 0] : 10; };
+const repUnit = r => /dtk/.test(r) ? "detik" : /mnt/.test(r) ? "menit" : "rep";
+let gymSel = wd(new Date());
+const tkey = () => dkey(new Date());
+const logsFor = id => { const k = tkey(); G.logs[k] = G.logs[k] || {}; return G.logs[k][id] = G.logs[k][id] || []; };
+const doneSets = id => ((G.logs[tkey()] || {})[id] || []).filter(s => s && s[2]).length;
 const lastPerf = exId => {
-  const k = dkey(new Date());
+  const k = tkey();
   const ds = Object.keys(G.logs).filter(d => d < k && G.logs[d][exId] && G.logs[d][exId].some(s => s && s[2])).sort();
   if (!ds.length) return null;
   const d = ds[ds.length - 1], sets = G.logs[d][exId].filter(s => s && s[2]);
   const best = sets.reduce((a, s) => (+s[0] || 0) > (+a[0] || 0) ? s : a, sets[0]);
   return { d, kg: best[0], reps: best[1] };
 };
+const sessTargets = s => { const c = {}; s[2].forEach(([id]) => (MUS[id] || []).forEach((m, i) => c[m] = (c[m] || 0) + (i === 0 ? 2 : 1))); return Object.keys(c).sort((a, b) => c[b] - c[a]); };
+const sessMins = s => Math.round(s[2].reduce((a, e) => a + e[1] * ((/mnt/.test(e[2]) ? repNum(e[2]) * 60 : 45) + e[3]), 0) / 60) + 8;
+
 function renderGym() {
   const sc = sched(), ti = wd(new Date());
   $("progs").innerHTML = Object.entries(PROGS).map(([k, p]) => `<button data-prog="${k}" aria-pressed="${!G.custom && G.prog === k}">${p[0]} · ${p[1]}</button>`).join("") + (G.custom ? `<button aria-pressed="true" data-prog="custom">Jadwal saya</button>` : "");
-  $("week").innerHTML = DAYS.map((d, i) => { const s = SESS[sc[i]] || SESS.rest; return `<button class="day${i === ti ? " today" : ""}${sc[i] === "rest" ? " rest" : ""}" data-day="${i}" aria-pressed="${i === gymSel}"><span>${d.slice(0,3)}</span><b>${new Date(Date.now() + (i - ti) * 864e5).getDate()}</b><small>${s[0]}</small></button>`; }).join("");
-  const sid = sc[gymSel], s = SESS[sid] || SESS.rest, isToday = gymSel === ti;
+  $("week").innerHTML = DAYS.map((d, i) => { const s = SESS[i === ti && G.daySess[tkey()] ? G.daySess[tkey()] : sc[i]] || SESS.rest; return `<button class="day${i === ti ? " today" : ""}${s === SESS.rest ? " rest" : ""}" data-day="${i}" aria-pressed="${i === gymSel}"><span>${d.slice(0,3)}</span><b>${new Date(Date.now() + (i - ti) * 864e5).getDate()}</b><small>${s[0]}</small></button>`; }).join("");
+  const isToday = gymSel === ti;
+  const sid = isToday ? (G.daySess[tkey()] || sc[ti]) : sc[gymSel], s = SESS[sid] || SESS.rest;
   const tom = SESS[sc[(ti + 1) % 7]] || SESS.rest;
   const label = isToday ? "Hari ini" : gymSel === (ti + 1) % 7 ? "Besok" : DAYS[gymSel];
-  const nSets = s[2].reduce((a, e) => a + e[1], 0), mins = Math.round(s[2].reduce((a, e) => a + e[1] * (45 + e[3]), 0) / 60) + 10;
+  const nSets = s[2].reduce((a, e) => a + e[1], 0), tg = sessTargets(s);
   const g = gymCount();
-  $("sessHead").innerHTML = `<div class="sub">${label}</div><h3>${s[0]}</h3><div class="sub">${s[1]}${s[2].length ? ` · ${s[2].length} gerakan · ${nSets} set · ±${mins} menit` : ""}</div>${isToday && g.total ? `<div class="bar"><i style="width:${g.done/g.total*100}%"></i></div><div class="last">${g.done} dari ${g.total} set selesai</div>` : ""}<span class="tomorrow">Besok: ${tom[0]}${tom[2].length ? " · " + tom[1] : ""}</span>`;
-  const lg = (G.logs[dkey(new Date())] || {});
-  $("exList").innerHTML = !s[2].length ? `<div class="card restday"><h3>Hari istirahat</h3><p class="sub">Otot tumbuh saat istirahat. Jalan santai 20–30 menit, peregangan, tidur 7–9 jam, dan cukupi protein.</p></div>`
-    : s[2].map(([id, sets, reps, rest], n) => {
-      const x = EXL[id]; if (!x) return "";
-      const L = lg[id] || [], lp = lastPerf(id), done = L.filter(z => z && z[2]).length;
-      const rows = isToday ? `<div class="sets"><span class="hd">Set</span><span class="hd">Beban (kg)</span><span class="hd">Repetisi</span><span></span>${Array.from({ length: sets }, (_, k) => { const v = L[k] || []; return `<span class="no">${k+1}</span><input type="number" inputmode="decimal" min="0" step="0.5" data-ex="${id}" data-set="${k}" data-f="0" value="${v[0] ?? ""}" placeholder="${lp ? lp.kg : "kg"}" aria-label="Beban set ${k+1}"><input type="number" inputmode="numeric" min="0" data-ex="${id}" data-set="${k}" data-f="1" value="${v[1] ?? ""}" placeholder="${esc(String(reps).split(/[–/ ]/)[0])}" aria-label="Repetisi set ${k+1}"><button class="chk${v[2] ? " on" : ""}" data-done="${id}" data-set="${k}" data-rest="${rest}" aria-label="Set ${k+1} selesai">${v[2] ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>' : ""}</button>`; }).join("")}</div>` : "";
-      return `<div class="gx${isToday && done >= sets ? " donex" : ""}"><div class="exh"><div class="exn">${n+1}</div><div><h4>${x[0]}</h4><div class="meta">${sets} set × ${reps}${rest ? ` · istirahat ${clock(rest)}` : ""}</div><div class="meta">${x[1]} · ${x[2]}</div></div></div><details class="how"><summary>Cara melakukan</summary><ol>${x[3].map(t => `<li>${t}</li>`).join("")}</ol><p>Hindari: ${x[4]}</p></details>${rows}${lp ? `<div class="last">Terakhir (${new Date(lp.d).toLocaleDateString("id-ID",{weekday:"short",day:"numeric",month:"short"})}): ${esc(lp.kg || "–")} kg × ${esc(lp.reps || "–")}. Coba naikkan sedikit bila semua set terasa mudah.</div>` : ""}</div>`;
-    }).join("") + (isToday ? "" : '<p class="note">Ini pratinjau. Beban dan repetisi dicatat pada hari latihannya.</p>');
+  $("sessHead").innerHTML = `<div class="glabel">${label}</div><h3>${s[2].length ? s[1].split(/, | dan /).map(w => w[0].toUpperCase() + w.slice(1)).join(" · ") : s[0]}</h3><div class="gsub">${s[0]}${s[2].length ? ` · ${s[2].length} gerakan` : ""}</div>
+    ${s[2].length ? `<div class="gmap"><div class="bm">${MHFig.bodyMap(tg)}</div><div class="tg"><div class="glabel">Target hari ini</div><ul>${tg.slice(0, 6).map(m => `<li>${MUSN[m]}</li>`).join("")}</ul></div></div>
+    <div class="gchips"><span>⏱ ±${sessMins(s)} menit</span><span>☰ ${s[2].length} gerakan</span><span>↻ ${nSets} set</span></div>
+    ${isToday && g.total ? `<div class="gprog"><div class="bar"><i style="width:${g.done / g.total * 100}%"></i></div><span>${g.done}/${g.total} set</span></div>` : ""}`
+    : `<p class="gsub" style="margin-top:12px">Otot tumbuh saat istirahat. Jalan santai 20–30 menit, peregangan, tidur 7–9 jam, dan cukupi protein.</p>`}
+    <div class="gtom">Besok: <b>${tom[0]}</b>${tom[2].length ? " · " + tom[1] : ""}</div>`;
+  $("exSub").textContent = s[2].length ? `${s[2].length} gerakan` : "";
+  $("exList").innerHTML = s[2].map(([id, sets, reps], n) => {
+    const x = EXL[id]; if (!x) return "";
+    const d = isToday ? doneSets(id) : 0;
+    return `<button class="exrow${d >= sets ? " done" : ""}" data-openex="${n}" data-sid="${sid}"><span class="exnum">${n + 1}</span><span class="exthumb">${figSvg(id, 0.65)}</span><span class="exinfo"><b>${x[0]}</b><span>${sets} × ${reps}${repUnit(reps) === "rep" ? " rep" : ""} · ${MUSN[(MUS[id] || [])[0]] || ""}</span>${d ? `<span class="exdone">${d}/${sets} set selesai</span>` : ""}</span><span class="exgo" aria-hidden="true">›</span></button>`;
+  }).join("");
+  const started = isToday && g.done > 0;
+  $("startBar").hidden = !s[2].length;
+  $("startW").dataset.sid = sid;
+  $("startW").innerHTML = isToday ? (g.total && g.done >= g.total ? "Latihan selesai ✓ Lihat lagi" : started ? "Lanjutkan latihan ▶" : "Mulai latihan ▶") : `Latih ${s[0]} sekarang ▶`;
   const opts = Object.entries(SESS).map(([k, v]) => [k, v[0] + (v[2].length ? " · " + v[1] : "")]);
   $("sched").innerHTML = DAYS.map((d, i) => `<label>${d}<select data-sch="${i}">${opts.map(([k, n]) => `<option value="${k}"${sc[i] === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`).join("");
 }
-function restUI() {
-  const left = Math.max(0, (restEnd - Date.now()) / 1000);
-  $("restT").textContent = clock(Math.ceil(left));
-  $("restBar").style.width = (restDur ? left / restDur * 100 : 0) + "%";
-  if (left <= 0) { stopRest(); toast("Waktunya set berikutnya"); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+
+/* ---------- Layar latihan (player) ---------- */
+const W = { sid: null, i: 0, start: 0, raf: 0, restEnd: 0, restDur: 0, kg: {}, reps: {}, clockT: 0 };
+const curEx = () => SESS[W.sid][2][W.i];
+function openPlayer(sid, i) {
+  W.sid = sid; W.i = i || 0;
+  const firstOpen = !G.daySess[tkey()] || G.daySess[tkey()] !== sid;
+  G.daySess[tkey()] = sid; G.wStart = G.wStart && G.wStartDay === tkey() && !firstOpen ? G.wStart : Date.now(); G.wStartDay = tkey(); saveGym();
+  if (i === undefined) { const k = SESS[sid][2].findIndex(([id, sets]) => doneSets(id) < sets); W.i = k < 0 ? 0 : k; }
+  $("player").hidden = false; $("player").scrollTop = 0; document.body.classList.add("noscroll");
+  $("pSum").hidden = true; $("pMain").hidden = false;
+  renderPlayer(); loop();
+  clearInterval(W.clockT); W.clockT = setInterval(() => { $("pClock").textContent = clock((Date.now() - G.wStart) / 1000); restUI(); }, 250);
 }
-function startRest(sec) { if (!sec) return; restDur = sec; restEnd = Date.now() + sec * 1000; $("rest").hidden = false; document.body.classList.add("resting"); clearInterval(restTick); restTick = setInterval(restUI, 250); restUI(); }
-function stopRest() { clearInterval(restTick); restTick = null; $("rest").hidden = true; document.body.classList.remove("resting"); }
-$("restSkip").onclick = stopRest;
-$("restAdd").onclick = () => { restEnd += 30000; restDur += 30; restUI(); };
-$("exList").addEventListener("input", e => {
-  const t = e.target; if (!t.dataset.ex) return;
-  const k = dkey(new Date()); G.logs[k] = G.logs[k] || {}; const L = G.logs[k][t.dataset.ex] = G.logs[k][t.dataset.ex] || [];
-  const r = L[+t.dataset.set] = L[+t.dataset.set] || [null, null, false];
-  r[+t.dataset.f] = t.value === "" ? null : +t.value; saveGym();
-});
-$("exList").addEventListener("click", e => {
-  const b = e.target.closest("[data-done]"); if (!b) return;
-  const id = b.dataset.done, i = +b.dataset.set, k = dkey(new Date());
-  G.logs[k] = G.logs[k] || {}; const L = G.logs[k][id] = G.logs[k][id] || [];
-  const r = L[i] = L[i] || [null, null, false];
-  const card = b.closest(".gx"), ins = card.querySelectorAll(`input[data-set="${i}"]`);
-  if (r[0] == null && ins[0].placeholder !== "kg") r[0] = +ins[0].placeholder || null;
-  if (r[1] == null) r[1] = +ins[1].placeholder || null;
-  r[2] = !r[2]; saveGym();
-  if (r[2]) startRest(+b.dataset.rest);
+function closePlayer() {
+  $("player").hidden = true; document.body.classList.remove("noscroll");
+  cancelAnimationFrame(W.raf); clearInterval(W.clockT); W.restEnd = 0; $("pRest").hidden = true;
   renderGym(); render();
+}
+function loop() {
+  cancelAnimationFrame(W.raf);
+  const id = curEx()[0], spec = specOf(id), svg = $("pFig");
+  if (!spec) { svg.innerHTML = ""; return; }
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last = 0; const t0 = performance.now();
+  const f = now => {
+    if (now - last > 32) { last = now; const ph = ((now - t0) / 2600) % 1; const k = still ? 1 : (1 - Math.cos(ph * 2 * Math.PI)) / 2; svg.innerHTML = MHFig.svg(spec, k); }
+    if (!$("player").hidden) W.raf = requestAnimationFrame(f);
+  };
+  W.raf = requestAnimationFrame(f);
+}
+function renderPlayer() {
+  const S2 = SESS[W.sid], [id, sets, reps, rest] = curEx(), x = EXL[id], L = logsFor(id);
+  const done = L.filter(s => s && s[2]).length, bw = BW.has(id), lp = lastPerf(id), unit = repUnit(reps);
+  const lastDone = [...L].reverse().find(s => s && s[2]);
+  if (W.kg[id] == null) W.kg[id] = lastDone ? +lastDone[0] || 0 : lp ? +lp.kg || 0 : 0;
+  if (W.reps[id] == null) W.reps[id] = lastDone ? +lastDone[1] || repNum(reps) : repNum(reps);
+  $("pSess").textContent = `${S2[0]} · ${W.i + 1}/${S2[2].length}`;
+  $("pThumbs").innerHTML = S2[2].map(([eid, es], n) => `<button class="pth${n === W.i ? " on" : ""}${doneSets(eid) >= es ? " ok" : ""}" data-jump="${n}" aria-label="${EXL[eid] ? EXL[eid][0] : eid}">${figSvg(eid, 0.65)}${doneSets(eid) >= es ? '<i aria-hidden="true">✓</i>' : ""}</button>`).join("");
+  const box = $("pThumbs"), th = box.children[W.i]; if (th) box.scrollTo({ left: th.offsetLeft - box.clientWidth / 2 + th.clientWidth / 2, behavior: "smooth" });
+  $("pName").textContent = x[0];
+  $("pMeta").textContent = `${reps} ${unit === "rep" ? "rep" : ""} · ${done >= sets ? "semua set selesai" : `set ${Math.min(done + 1, sets)} dari ${sets}`}${rest ? ` · istirahat ${clock(rest)}` : ""}`;
+  $("pMus").innerHTML = (MUS[id] || []).map((m, n) => `<span class="${n === 0 ? "pri" : ""}">${MUSN[m]}</span>`).join("") + `<span>${x[2]}</span>`;
+  $("pKgBox").hidden = bw;
+  $("pKg").textContent = (W.kg[id] || 0).toLocaleString("id-ID");
+  $("pRep").textContent = W.reps[id]; $("pRepU").textContent = unit;
+  $("pDots").innerHTML = Array.from({ length: Math.max(sets, L.length) }, (_, k) => { const s = L[k]; return `<button class="dot2${s && s[2] ? " on" : ""}" data-undo="${k}" aria-label="Set ${k + 1}${s && s[2] ? " selesai, ketuk untuk batal" : ""}">${s && s[2] ? "✓" : k + 1}</button>`; }).join("") + `<button class="dot2 plus" id="pPlus" aria-label="Tambah set">+</button>`;
+  $("pLast").textContent = lp ? `Terakhir: ${bw ? "" : (lp.kg || 0) + " kg × "}${lp.reps || "–"} ${unit}` : "Pertama kali: mulai dari beban yang terasa ringan–sedang.";
+  $("pLog").textContent = done >= sets ? (W.i < S2[2].length - 1 ? "Gerakan berikutnya →" : "Selesaikan latihan") : `Catat set ${done + 1}`;
+  $("pHow").innerHTML = `<summary>Cara melakukan</summary><ol>${x[3].map(t => `<li>${t}</li>`).join("")}</ol><p>Hindari: ${x[4]}</p>`;
+  $("pPrev").disabled = W.i === 0; $("pNext").disabled = W.i >= S2[2].length - 1;
+}
+function goEx(i) { W.i = Math.max(0, Math.min(i, SESS[W.sid][2].length - 1)); renderPlayer(); loop(); $("player").scrollTo({ top: 0, behavior: "smooth" }); }
+function logSet() {
+  const S2 = SESS[W.sid], [id, sets, , rest] = curEx(), L = logsFor(id);
+  const done = L.filter(s => s && s[2]).length;
+  if (done >= sets) { if (W.i < S2[2].length - 1) goEx(W.i + 1); else finishWorkout(); return; }
+  const k = L.findIndex(s => !s || !s[2]); const at = k < 0 ? L.length : k;
+  L[at] = [BW.has(id) ? null : W.kg[id], W.reps[id], true, Date.now()];
+  saveGym();
+  const nowDone = done + 1;
+  const allDone = S2[2].every(([eid, es]) => doneSets(eid) >= es);
+  if (allDone) { finishWorkout(); return; }
+  if (nowDone >= sets) { toast(`${EXL[id][0]} selesai`); const nx = S2[2].findIndex(([eid, es], n) => n > W.i && doneSets(eid) < es); goEx(nx < 0 ? S2[2].findIndex(([eid, es]) => doneSets(eid) < es) : nx); }
+  else renderPlayer();
+  startRest(rest);
+  render();
+}
+function startRest(sec) { if (!sec) return; W.restDur = sec; W.restEnd = Date.now() + sec * 1000; $("pRest").hidden = false; restUI(); }
+function restUI() {
+  if (!W.restEnd) return;
+  const left = Math.max(0, (W.restEnd - Date.now()) / 1000);
+  $("pRestT").textContent = clock(Math.ceil(left));
+  const c = 2 * Math.PI * 52; $("pRestRing").style.strokeDasharray = c; $("pRestRing").style.strokeDashoffset = c * (1 - left / W.restDur);
+  $("pRestNext").textContent = `Berikutnya: ${EXL[curEx()[0]][0]}`;
+  if (left <= 0) { W.restEnd = 0; $("pRest").hidden = true; toast("Waktunya set berikutnya 💪"); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} }
+}
+function finishWorkout() {
+  const S2 = SESS[W.sid], k = tkey(), lg = G.logs[k] || {};
+  let sets = 0, vol = 0; const prs = [];
+  S2[2].forEach(([id]) => { const L = (lg[id] || []).filter(s => s && s[2]); sets += L.length; L.forEach(s => vol += (+s[0] || 0) * (+s[1] || 0)); const lp = lastPerf(id), mx = Math.max(0, ...L.map(s => +s[0] || 0)); if (lp && mx > (+lp.kg || 0)) prs.push(`${EXL[id][0]}: ${mx} kg (sebelumnya ${lp.kg} kg)`); });
+  const dur = (Date.now() - (G.wStart || Date.now())) / 1000;
+  W.restEnd = 0; $("pRest").hidden = true; $("pMain").hidden = true; $("pSum").hidden = false;
+  $("pSum").innerHTML = `<div class="sumicon">🏆</div><h3>Latihan selesai!</h3><p class="gsub">${S2[0]} · ${S2[1]}</p>
+    <div class="sumgrid"><div><b>${clock(dur)}</b><span>Durasi</span></div><div><b>${sets}</b><span>Set</span></div><div><b>${fmt(vol)}</b><span>Volume (kg)</span></div></div>
+    ${prs.length ? `<div class="prs"><b>Rekor baru</b>${prs.map(p => `<span>${esc(p)}</span>`).join("")}</div>` : `<p class="gsub">Lain kali coba naikkan beban 2,5 kg bila semua set terasa ringan.</p>`}
+    <p class="gsub">Makan protein 20–40 g dalam 2 jam ke depan untuk pemulihan otot.</p>
+    <button class="logbtn" id="pDone">Selesai</button>`;
+  render();
+}
+$("player").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const id = W.sid ? curEx()[0] : null;
+  if (b.id === "pClose" || b.id === "pDone") closePlayer();
+  else if (b.id === "pFinish") finishWorkout();
+  else if (b.id === "pPrev") goEx(W.i - 1);
+  else if (b.id === "pNext") goEx(W.i + 1);
+  else if (b.dataset.jump !== undefined) goEx(+b.dataset.jump);
+  else if (b.id === "pLog") logSet();
+  else if (b.dataset.st) {
+    const [f, d] = b.dataset.st.split(":");
+    if (f === "kg") W.kg[id] = Math.max(0, Math.round(((W.kg[id] || 0) + +d) * 10) / 10);
+    else W.reps[id] = Math.max(1, (W.reps[id] || 0) + +d * (repUnit(curEx()[2]) === "detik" ? 5 : 1));
+    renderPlayer();
+  }
+  else if (b.dataset.undo !== undefined) { const L = logsFor(id), s = L[+b.dataset.undo]; if (s && s[2]) { s[2] = false; saveGym(); renderPlayer(); render(); toast("Set dibatalkan"); } }
+  else if (b.id === "pPlus") { const L = logsFor(id); L.length = Math.max(L.length, curEx()[1]); L.push(null); saveGym(); renderPlayer(); }
+  else if (b.id === "pRestSkip") { W.restEnd = 0; $("pRest").hidden = true; }
+  else if (b.id === "pRestAdd") { W.restEnd += 30000; W.restDur += 30; restUI(); }
 });
+$("exList").addEventListener("click", e => { const b = e.target.closest("[data-openex]"); if (b) openPlayer(b.dataset.sid, +b.dataset.openex); });
+$("startW").onclick = () => openPlayer($("startW").dataset.sid);
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.dataset.sch !== undefined) { const sc = [...sched()]; sc[+t.dataset.sch] = t.value; G.custom = sc; saveGym(); renderGym(); render(); }
+  if (t.dataset.sch !== undefined) { const sc = [...sched()]; sc[+t.dataset.sch] = t.value; G.custom = sc; delete G.daySess[tkey()]; saveGym(); renderGym(); render(); }
 });
 
 /* ---------- Pedometer (sensor gerak) ---------- */
@@ -465,7 +570,7 @@ document.addEventListener("click", e => {
   else if (d.all) { showAll = true; renderFood(); }
   else if (d.rate !== undefined) { rateF = +d.rate; renderFood(); }
   else if (d.delc) { CUSTOM = CUSTOM.filter(f => f.id !== d.delc); S.eaten = S.eaten.filter(x => x.id !== d.delc); store("mh_custom", CUSTOM); remap(); render(); toast("Dihapus dari daftar"); }
-  else if (d.prog) { if (d.prog !== "custom") { G.prog = d.prog; G.custom = null; saveGym(); renderGym(); render(); toast("Program: " + PROGS[d.prog][0]); } }
+  else if (d.prog) { if (d.prog !== "custom") { G.prog = d.prog; G.custom = null; delete G.daySess[dkey(new Date())]; saveGym(); renderGym(); render(); toast("Program: " + PROGS[d.prog][0]); } }
   else if (d.day !== undefined) { gymSel = +d.day; renderGym(); }
   else if (d.v) go(d.v);
 });
