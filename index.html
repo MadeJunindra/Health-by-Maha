@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Maha Health</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Maha Health by Maha Digital: langkah, lari GPS, makanan, dan pencapaian harian.">
+<meta name="theme-color" content="#ff5a1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Maha Health">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div><div class="date" id="date"></div><h1 id="ttl">Hari ini</h1></div>
+    <div class="brand" aria-label="Maha Health by Maha Digital"><img src="icons/icon-192.png" alt=""><span>Maha<br>Health</span></div>
+  </header>
+
+  <!-- HARI INI -->
+  <section id="v-today">
+    <div class="card">
+      <div class="ringwrap">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="88" stroke="var(--orS)" stroke-width="18"/>
+          <circle id="r1" cx="100" cy="100" r="88" stroke="var(--or)" stroke-width="18"/>
+          <circle cx="100" cy="100" r="66" stroke="var(--grS)" stroke-width="14"/>
+          <circle id="r2" cx="100" cy="100" r="66" stroke="var(--gr)" stroke-width="14"/>
+          <circle cx="100" cy="100" r="48" stroke="var(--blS)" stroke-width="12"/>
+          <circle id="r3" cx="100" cy="100" r="48" stroke="var(--bl)" stroke-width="12"/>
+        </svg>
+        <div class="center"><div class="big" id="steps">0</div><div class="sub">dari <span id="goal">8.000</span> langkah</div></div>
+      </div>
+      <div class="legend">
+        <div><b id="km">0 km</b><span><i class="dot" style="background:var(--or)"></i>Jarak</span></div>
+        <div><b id="wo">0/5</b><span><i class="dot" style="background:var(--gr)"></i>Latihan</span></div>
+        <div><b id="wt">0/8</b><span><i class="dot" style="background:var(--bl)"></i>Air</span></div>
+      </div>
+      <div class="row">
+        <button class="pri" id="walk">Mulai hitung langkah</button>
+        <button class="sec" id="plus" aria-label="Tambah 100 langkah manual">+100</button>
+      </div>
+      <p class="note" id="pedoNote">Aplikasi menghitung langkah dari sensor gerak selama aplikasi terbuka.</p>
+    </div>
+
+    <div class="card lastrun" id="lastRun" hidden></div>
+
+    <h2>Pencapaian hari ini <small id="bcount">0 dari 6</small></h2>
+    <div class="badges" id="badges"></div>
+
+    <h2>Minum air <small>tap gelas</small></h2>
+    <div class="card"><div class="water" id="water"></div></div>
+  </section>
+
+  <!-- LARI -->
+  <section id="v-run" hidden>
+    <div class="mapcard">
+      <div id="map" class="map" aria-label="Peta rute lari"></div>
+      <div class="gps" id="gps"><i></i><span>GPS belum aktif</span></div>
+    </div>
+    <div class="card runstats">
+      <div class="dist"><span id="rDist">0,00</span><small>km</small></div>
+      <div class="rgrid">
+        <div><b id="rTime">00:00</b><span>Waktu</span></div>
+        <div><b id="rPace">–:–</b><span>Pace rata-rata</span></div>
+        <div><b id="rNow">–:–</b><span>Pace sekarang</span></div>
+      </div>
+      <div class="ctrl" id="ctrl"></div>
+      <p class="note" id="runNote">Tips: biarkan layar tetap menyala dan aplikasi terbuka selama berlari agar GPS terus merekam.</p>
+    </div>
+    <div class="card splits" id="splitsCard" hidden><h3>Split per km</h3><div id="splits"></div></div>
+
+    <h2>Riwayat lari <small id="runCount"></small></h2>
+    <div id="history"></div>
+  </section>
+
+  <!-- MAKANAN -->
+  <section id="v-food" hidden>
+    <div class="card">
+      <div class="sub">Kalori masuk</div>
+      <div class="kc"><span id="kcal">0</span> <span class="sub">/ 1.800 kkal</span></div>
+      <div class="bar"><i id="kbar"></i></div>
+    </div>
+    <input type="search" id="q" placeholder="Cari makanan, mis. tempe" aria-label="Cari makanan">
+    <div class="seg" role="group" aria-label="Filter makanan">
+      <button data-f="all" aria-pressed="true">Semua</button>
+      <button data-f="0" aria-pressed="false">Boleh</button>
+      <button data-f="1" aria-pressed="false">Batasi</button>
+      <button data-f="2" aria-pressed="false">Hindari</button>
+    </div>
+    <div class="card list" id="foods"></div>
+    <p class="note">Kalori per porsi adalah perkiraan umum. Sesuaikan dengan saran ahli gizi Anda.</p>
+  </section>
+
+  <!-- LATIHAN -->
+  <section id="v-work" hidden>
+    <div class="card">
+      <div class="sub">Full body · 35 menit</div>
+      <div class="kc"><span id="wpct">0</span>% selesai</div>
+      <div class="bar"><i id="wbar"></i></div>
+    </div>
+    <div class="card list" id="exs"></div>
+    <button class="sec wide" id="reset">Reset data hari ini</button>
+  </section>
+</div>
+
+<nav aria-label="Menu utama">
+  <button data-v="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>Hari ini</button>
+  <button data-v="run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4.5" r="2"/><path d="M5 20l4-5 3 2 2-5 4 3M8 11l3-3 4 1 2 3"/></svg>Lari</button>
+  <button data-v="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 3v8a3 3 0 0 0 3 3v7M7 3v5M10 3v5M17 3c-2 2-3 5-3 8h3v10"/></svg>Makanan</button>
+  <button data-v="work"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg>Latihan</button>
+</nav>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
