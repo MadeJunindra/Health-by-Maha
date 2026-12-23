@@ -1,13 +1,17 @@
 // Maha Health — fungsi server (Vercel) untuk membaca gizi dari foto makanan/minuman.
 // Kunci API disimpan di Environment Variable Vercel, TIDAK pernah dikirim ke HP.
-//   ANTHROPIC_API_KEY  (wajib)  kunci dari console.anthropic.com
-//   APP_PASSCODE       (opsional) kode rahasia; aplikasi harus mengirim kode yang sama
+// Isi SALAH SATU kunci berikut:
+//   GEMINI_API_KEY     kunci gratis dari aistudio.google.com (dipakai lebih dulu bila diisi)
+//   ANTHROPIC_API_KEY  kunci berbayar dari console.anthropic.com (Claude)
+// Opsional:
+//   GEMINI_MODEL       nama model Gemini (bawaan: gemini-flash-latest)
+//   APP_PASSCODE       kode rahasia; aplikasi harus mengirim kode yang sama
 import Anthropic from "@anthropic-ai/sdk";
 
 export const config = { maxDuration: 60 };
 
 const MODEL = "claude-opus-5-6";
-const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari environment
+let client = null; // dibuat saat dipakai, membaca ANTHROPIC_API_KEY dari environment
 
 const num = { type: "number" };
 const SCHEMA = {
@@ -56,6 +60,49 @@ Tugas: kenali setiap makanan/minuman di foto, perkirakan porsi yang BENAR-BENAR 
 - Bila pengguna memberi koreksi/keterangan, utamakan keterangan itu.
 Semua teks dalam Bahasa Indonesia yang singkat dan jelas.`;
 
+
+// ---------- Gemini ----------
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-flash-latest";
+// Gemini memakai format skema OpenAPI: tanpa additionalProperties, enum hanya untuk teks.
+const toGemini = (x) => {
+  if (Array.isArray(x)) return x.map(toGemini);
+  if (!x || typeof x !== "object") return x;
+  const o = {};
+  for (const [k, v] of Object.entries(x)) {
+    if (k === "additionalProperties") continue;
+    if (k === "enum" && x.type !== "string") continue;
+    o[k] = toGemini(v);
+  }
+  return o;
+};
+const GSCHEMA = toGemini(SCHEMA);
+class GeminiError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+async function askGemini(mime, data, prompt) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: GSCHEMA, temperature: 0.2 }
+    })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error("Gemini", r.status, j.error && j.error.message);
+    if (r.status === 429) throw new GeminiError(429, "Kuota gratis Gemini habis untuk saat ini. Coba lagi nanti (kuota harian reset sekitar jam 14–15 WIB).");
+    if (r.status === 400 && /API key/i.test((j.error && j.error.message) || "")) throw new GeminiError(500, "Kunci Gemini di server salah.");
+    if (r.status === 403) throw new GeminiError(500, "Kunci Gemini ditolak. Cek GEMINI_API_KEY di Vercel.");
+    if (r.status === 404) throw new GeminiError(500, `Model "${GEMINI_MODEL}" tidak ditemukan. Atur GEMINI_MODEL di Vercel.`);
+    throw new GeminiError(502, "Layanan AI sedang bermasalah, coba lagi.");
+  }
+  if (j.promptFeedback && j.promptFeedback.blockReason) throw new GeminiError(422, "Foto ini tidak bisa dianalisis. Coba foto lain.");
+  const c = (j.candidates || [])[0];
+  const text = c && c.content && (c.content.parts || []).map(p => p.text || "").join("");
+  if (!text) throw new GeminiError(502, "Analisis belum lengkap, coba lagi.");
+  try { return JSON.parse(text); } catch { throw new GeminiError(502, "Jawaban AI tidak terbaca, coba lagi."); }
+}
+
 const send = (res, code, body) => { res.statusCode = code; res.setHeader("Content-Type", "application/json; charset=utf-8"); res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(body)); };
 
 async function readBody(req) {
@@ -65,9 +112,10 @@ async function readBody(req) {
 }
 
 export default async function handler(req, res) {
-  if (req.method === "GET") return send(res, 200, { ok: true, ready: !!process.env.ANTHROPIC_API_KEY, locked: !!process.env.APP_PASSCODE });
+  const useGemini = !!process.env.GEMINI_API_KEY;
+  if (req.method === "GET") return send(res, 200, { ok: true, ready: useGemini || !!process.env.ANTHROPIC_API_KEY, ai: useGemini ? "gemini:" + GEMINI_MODEL : process.env.ANTHROPIC_API_KEY ? "claude" : "none", locked: !!process.env.APP_PASSCODE });
   if (req.method !== "POST") return send(res, 405, { error: "Gunakan POST" });
-  if (!process.env.ANTHROPIC_API_KEY) return send(res, 503, { error: "Server belum diatur: ANTHROPIC_API_KEY belum diisi di Vercel." });
+  if (!useGemini && !process.env.ANTHROPIC_API_KEY) return send(res, 503, { error: "Server belum diatur: GEMINI_API_KEY belum diisi di Vercel." });
   if (process.env.APP_PASSCODE && req.headers["x-app-key"] !== process.env.APP_PASSCODE) return send(res, 401, { error: "Kode akses salah. Isi kode akses di Profil." });
 
   let body;
@@ -78,7 +126,22 @@ export default async function handler(req, res) {
   const hint = String(body.hint || "").slice(0, 300).trim();
   const jam = String(body.jam || "").slice(0, 20);
 
+  const prompt = `Analisis gizi foto ini.${jam ? ` Waktu makan: ${jam}.` : ""}${hint ? `\nKeterangan dari pengguna: ${hint}` : ""}`;
+  if (useGemini) {
+    try {
+      const data = await askGemini(m[1], m[2], prompt);
+      if (!data || !Array.isArray(data.items)) return send(res, 502, { error: "Jawaban AI tidak lengkap, coba lagi." });
+      data.items.forEach(it => { ["gram","kkal","protein","karbo","lemak","gula","serat","natrium","yakin"].forEach(k => { it[k] = Math.max(0, +it[k] || 0); }); it.nilai = Math.max(0, Math.min(4, Math.round(+it.nilai || 0))); it.flags = Array.isArray(it.flags) ? it.flags : []; });
+      return send(res, 200, data);
+    } catch (err) {
+      if (err instanceof GeminiError) return send(res, err.code, { error: err.message });
+      console.error(err);
+      return send(res, 504, { error: "Tidak bisa menghubungi layanan AI." });
+    }
+  }
+
   try {
+    client = client || new Anthropic();
     const response = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 16000,
@@ -90,7 +153,7 @@ export default async function handler(req, res) {
         role: "user",
         content: [
           { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } },
-          { type: "text", text: `Analisis gizi foto ini.${jam ? ` Waktu makan: ${jam}.` : ""}${hint ? `\nKeterangan dari pengguna: ${hint}` : ""}` }
+          { type: "text", text: prompt }
         ]
       }]
     });
