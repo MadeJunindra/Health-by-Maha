@@ -27,6 +27,12 @@
 
   <!-- HARI INI -->
   <section id="v-today">
+    <button class="snapcta" data-scan="1">
+      <span class="snapic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></span>
+      <span class="snaptx"><b>Foto makanan atau minuman</b><span>AI langsung baca kalori, protein, gula, lemak, dan garamnya</span></span>
+      <span class="snapgo">›</span>
+    </button>
+    <div class="card plate" id="plate" hidden></div>
     <div class="card">
       <div class="ringwrap">
         <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -65,6 +71,7 @@
       <label>Target kalori (kkal)<input id="pK" type="number" inputmode="numeric" min="1000" max="5000"></label>
       <label>Target langkah<input id="pS" type="number" inputmode="numeric" min="1000" max="40000" step="500"></label>
       <label>Target protein<output id="pP"></output></label>
+      <label class="wide2">Kode akses AI <small>(jika diatur di server)</small><input id="pA" type="password" autocomplete="off" maxlength="80" placeholder="kosongkan jika tidak ada"></label>
     </form></div>
   </section>
 
@@ -108,6 +115,11 @@
     <div class="card list" id="log"></div>
 
     <h2>Tambah makanan <small>terbaik → terburuk</small></h2>
+    <button class="snapcta sm" data-scan="1">
+      <span class="snapic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></span>
+      <span class="snaptx"><b>Lebih cepat: foto saja</b><span>Tidak perlu cari satu-satu</span></span>
+      <span class="snapgo">›</span>
+    </button>
     <div class="seg meal" role="group" aria-label="Waktu makan" id="mealSeg">
       <button data-m="0">Pagi</button><button data-m="1">Siang</button><button data-m="2">Malam</button><button data-m="3">Camilan</button>
     </div>
@@ -182,9 +194,17 @@
   <div class="psum" id="pSum" hidden></div>
 </div>
 
+<input type="file" id="camIn" accept="image/*" hidden>
+<div class="scan" id="scan" hidden role="dialog" aria-modal="true" aria-label="Analisis foto makanan">
+  <div class="stop"><button class="pic" id="sClose" aria-label="Tutup">✕</button><b>Analisis gizi</b><button class="pic" id="sRetake" aria-label="Foto ulang"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></button></div>
+  <div class="sphoto" id="sPhoto"><img id="sImg" alt="Foto yang dianalisis"><div class="sbeam" id="sBeam"></div><div class="sstat" id="sStat"></div></div>
+  <div class="sbody" id="sBody"></div>
+</div>
+
 <nav aria-label="Menu utama">
   <button data-v="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>Hari ini</button>
   <button data-v="run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4.5" r="2"/><path d="M5 20l4-5 3 2 2-5 4 3M8 11l3-3 4 1 2 3"/></svg>Lari</button>
+  <button class="navscan" data-scan="1" aria-label="Foto makanan"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></span></button>
   <button data-v="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 3v8a3 3 0 0 0 3 3v7M7 3v5M10 3v5M17 3c-2 2-3 5-3 8h3v10"/></svg>Makanan</button>
   <button data-v="gym"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg>Gym</button>
 </nav>

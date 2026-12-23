@@ -73,7 +73,7 @@ const thumb = (pts, size) => {
 
 /* ---------- Analisis makanan ---------- */
 function analyze() {
-  const items = S.eaten.map(e => ({ e, f: FMAP[e.id] })).filter(x => x.f);
+  const items = S.eaten.map(e => ({ e, f: e.f || FMAP[e.id] })).filter(x => x.f);
   const T = { k: 0, p: 0, c: 0, fa: 0, su: 0, na: 0 };
   items.forEach(({ e, f }) => ["k","p","c","fa","su","na"].forEach(k => T[k] += (f[k] || 0) * e.q));
   const res = { T, items, issues: [], grade: "–", score: null };
@@ -94,7 +94,7 @@ function analyze() {
   if (fried >= 2) add(fried >= 3 ? "bad" : "warn", `${fried} porsi gorengan hari ini`, items.filter(x => x.f.fl.includes("g")).map(x => x.f.n).join(", "), "Batasi gorengan maksimal 1 porsi sehari.");
   items.filter(x => x.f.r >= 3).sort((a, b) => b.f.r - a.f.r || b.f.k - a.f.k).slice(0, 4).forEach(x => {
     const why = [...x.f.fl].map(c => (window.MH_FLAGS || {})[c]).filter(Boolean);
-    add(x.f.r === 4 ? "bad" : "warn", `${x.f.n}${x.e.q > 1 ? " ×" + x.e.q : ""}: ${RLBL[x.f.r].toLowerCase()}`, (why.map(w => w[0]).join(" · ") || "Kalori tinggi, gizi rendah") + ` (${fmt(x.f.k*x.e.q)} kkal)`, why.length ? "Lain kali " + why[0][1] + "." : "Ganti dengan pilihan berlabel Terbaik atau Baik.");
+    add(x.f.r === 4 ? "bad" : "warn", `${x.f.n}${x.e.q > 1 ? " ×" + x.e.q : ""}: ${RLBL[x.f.r].toLowerCase()}`, (x.f.why || why.map(w => w[0]).join(" · ") || "Kalori tinggi, gizi rendah") + ` (${fmt(x.f.k*x.e.q)} kkal)`, x.f.swap ? "Lain kali: " + x.f.swap + "." : why.length ? "Lain kali " + why[0][1] + "." : "Ganti dengan pilihan berlabel Terbaik atau Baik.");
   });
   if (T.p >= pT) add("good", `Protein tercukupi: ${fmt(T.p)} g dari ${pT} g`, "Bagus untuk pemulihan otot setelah gym.", "");
   else if (T.k > P.kcal * 0.5) add(T.p < pT * 0.6 && new Date().getHours() >= 17 ? "bad" : "warn", `Protein kurang: ${fmt(T.p)} g dari ${pT} g`, `Target 1,6 g × ${P.w} kg berat badan untuk yang rutin gym.`, `Tambah ±${fmt(pT - T.p)} g: dada ayam (31 g), telur (6 g/butir), tempe, ikan, atau whey (24 g).`);
@@ -129,7 +129,8 @@ function render() {
   const last = RUNS[0];
   $("lastRun").hidden = !last;
   if (last) $("lastRun").innerHTML = `${thumb(last.pts,64)}<div><div class="sub">Lari terakhir · ${esc(new Date(last.start).toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"short"}))}</div><b style="font-size:20px">${km(last.dist)} km</b> <span class="sub">· ${clock(last.dur)} · ${pace(last.dur,last.dist)} /km</span></div>`;
-  renderFood();
+  renderFood(); renderPlate();
+  if (S.photos) Object.keys(S.photos).forEach(k => { if (!S.eaten.some(e => e.ph === k)) delete S.photos[k]; });
   saveDay();
 }
 function renderFood() {
@@ -146,7 +147,7 @@ function renderFood() {
   $("logSub").textContent = A.items.length ? `${A.items.reduce((a, x) => a + x.e.q, 0)} porsi` : "";
   $("log").innerHTML = A.items.length ? MEALS.map((m, mi) => {
     const rows = A.items.filter(x => x.e.m === mi); if (!rows.length) return "";
-    return `<div class="mealh">${m} · ${fmt(rows.reduce((a, x) => a + x.f.k*x.e.q, 0))} kkal</div>` + rows.map(({ e, f }) => `<div class="food"><span class="tag ${RCLS[f.r]}">${RLBL[f.r]}</span><div class="fn"><b>${esc(f.n)}</b><span>${e.q} × ${esc(f.por)} · ${fmt(f.k*e.q)} kkal</span></div><div class="qty"><button data-dec="${S.eaten.indexOf(e)}" aria-label="Kurangi">−</button><b>${e.q}</b><button data-inc="${S.eaten.indexOf(e)}" aria-label="Tambah">+</button></div></div>`).join("");
+    return `<div class="mealh">${m} · ${fmt(rows.reduce((a, x) => a + x.f.k*x.e.q, 0))} kkal</div>` + rows.map(({ e, f }) => `<div class="food">${e.ph && S.photos && S.photos[e.ph] ? `<img class="lph" src="${S.photos[e.ph]}" alt="">` : ""}<span class="tag ${RCLS[f.r]}">${RLBL[f.r]}</span><div class="fn"><b>${esc(f.n)}</b><span>${qfmt(e.q)} × ${esc(f.por)} · ${fmt(f.k*e.q)} kkal</span></div><div class="qty"><button data-dec="${S.eaten.indexOf(e)}" aria-label="Kurangi">−</button><b>${qfmt(e.q)}</b><button data-inc="${S.eaten.indexOf(e)}" aria-label="Tambah">+</button></div></div>`).join("");
   }).join("") : '<p class="empty">Belum ada yang dicatat hari ini.</p>';
   document.querySelectorAll("#mealSeg button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.m === meal));
   const cats = ["Semua", ...new Set([...FOODS, ...CUSTOM].map(f => f.cat))];
@@ -167,6 +168,135 @@ function addFood(id) {
   if (ex) ex.q++; else S.eaten.push({ id, q: 1, m: meal });
   const f = FMAP[id]; toast(`${f.n} dicatat (${MEALS[meal].toLowerCase()})`);
   render();
+}
+
+/* ---------- Foto → gizi (AI) ---------- */
+const API = "api/analyze";
+const DEMO = { demo: true, jenis: "campuran", judul: "Pecel lele + nasi + es teh manis", items: [
+  { nama: "Lele goreng", porsi: "1 ekor sedang (120 g)", gram: 120, kkal: 290, protein: 22, karbo: 6, lemak: 20, gula: 0, serat: 0, natrium: 380, nilai: 3, flags: ["g"], alasan: "Protein bagus, tapi digoreng sehingga menyerap banyak minyak.", ganti: "Lele bakar atau pepes ikan", yakin: 0.9 },
+  { nama: "Nasi putih", porsi: "1 piring (200 g)", gram: 200, kkal: 260, protein: 5, karbo: 57, lemak: 0.5, gula: 0, serat: 0.8, natrium: 2, nilai: 2, flags: ["t"], alasan: "Karbo olahan, porsinya cukup besar.", ganti: "Setengah porsi atau nasi merah", yakin: 0.95 },
+  { nama: "Sambal terasi", porsi: "1 sdm (20 g)", gram: 20, kkal: 35, protein: 0.6, karbo: 3, lemak: 2.5, gula: 1.5, serat: 0.6, natrium: 260, nilai: 2, flags: [], alasan: "Pedas boleh, tapi garamnya lumayan.", ganti: "", yakin: 0.8 },
+  { nama: "Lalapan (kol, timun, kemangi)", porsi: "1 genggam (60 g)", gram: 60, kkal: 12, protein: 0.7, karbo: 2.5, lemak: 0.1, gula: 1.2, serat: 1.2, natrium: 8, nilai: 0, flags: [], alasan: "Serat dan vitamin tanpa kalori berarti.", ganti: "", yakin: 0.85 },
+  { nama: "Es teh manis", porsi: "1 gelas (300 ml)", gram: 300, kkal: 110, protein: 0, karbo: 27, lemak: 0, gula: 26, serat: 0, natrium: 10, nilai: 4, flags: ["m"], alasan: "Sekitar 26 g gula: lebih dari batas ideal sehari.", ganti: "Es teh tawar atau air putih", yakin: 0.9 }
+], ringkasan: "Lauknya kaya protein, tapi gorengan dan es teh manis menyumbang lemak dan gula yang tidak perlu.", saran: "Ganti es teh manis dengan teh tawar: hemat ±110 kkal dan 26 g gula." };
+const SC = { img: null, thumb: null, res: null, q: [], meal: 0, busy: false, err: "" };
+const r1 = n => Math.round(n * 10) / 10;
+const qfmt = q => String(q).replace(".", ",");
+const sumAI = () => {
+  const T = { k: 0, p: 0, c: 0, fa: 0, su: 0, na: 0 };
+  if (SC.res) SC.res.items.forEach((it, i) => { const q = SC.q[i]; T.k += it.kkal*q; T.p += it.protein*q; T.c += it.karbo*q; T.fa += it.lemak*q; T.su += it.gula*q; T.na += it.natrium*q; });
+  return T;
+};
+function shrink(file, max, qual) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth*s); c.height = Math.round(im.naturalHeight*s);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", qual));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); bad(new Error("Foto tidak bisa dibuka")); };
+    im.src = url;
+  });
+}
+function openScan() { $("camIn").value = ""; $("camIn").click(); }
+$("camIn").addEventListener("change", async () => {
+  const f = $("camIn").files && $("camIn").files[0]; if (!f) return;
+  try {
+    SC.img = await shrink(f, 1280, 0.82); SC.thumb = await shrink(f, 240, 0.7);
+  } catch (e) { toast("Foto tidak bisa dibuka"); return; }
+  SC.meal = meal; SC.res = null; SC.err = "";
+  $("scan").hidden = false; document.body.style.overflow = "hidden";
+  $("sImg").src = SC.img; runScan("");
+});
+async function runScan(hint) {
+  SC.busy = true; SC.err = ""; scanUI();
+  let data = null, demoWhy = "";
+  try {
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "x-app-key": P.code || "" }, body: JSON.stringify({ image: SC.img, hint, jam: MEALS[SC.meal] }) });
+    const ct = r.headers.get("content-type") || "";
+    if (!ct.includes("json")) demoWhy = "Server AI belum terpasang di hosting ini.";
+    else { const j = await r.json(); if (r.ok) data = j; else if (r.status === 503) demoWhy = j.error; else SC.err = j.error || "Gagal menganalisis."; }
+  } catch (e) { if (!navigator.onLine) SC.err = "Tidak ada internet. Coba lagi saat online."; else demoWhy = "Server AI tidak bisa dihubungi."; }
+  if (!data && demoWhy) data = Object.assign({}, DEMO, { why: demoWhy });
+  SC.busy = false;
+  if (data) { SC.res = data; SC.q = data.items.map(() => 1); }
+  scanUI();
+}
+function scanUI() {
+  $("sBeam").hidden = !SC.busy; $("sPhoto").classList.toggle("busy", SC.busy);
+  $("sStat").textContent = SC.busy ? "Membaca makanan…" : "";
+  const B = $("sBody");
+  if (SC.busy) { B.innerHTML = `<div class="sload"><i></i><i></i><i></i><p>Mengenali makanan, memperkirakan porsi, dan menghitung gizi…</p></div>`; return; }
+  if (SC.err && !SC.res) { B.innerHTML = `<div class="serr"><b>${esc(SC.err)}</b><button class="pri wide" id="sAgain">Coba lagi</button></div>`; return; }
+  const R = SC.res; if (!R) { B.innerHTML = ""; return; }
+  if (R.jenis === "bukan_makanan" || !R.items.length) { B.innerHTML = `<div class="serr"><b>Tidak terlihat makanan atau minuman</b><p>${esc(R.ringkasan || "")}</p><button class="pri wide" id="sRe2">Foto ulang</button></div>`; return; }
+  const T = sumAI(), pT = Math.round(P.w * 1.6);
+  const left = P.kcal - (analyze().T.k);
+  const worst = Math.max(...R.items.map((it, i) => SC.q[i] > 0 ? it.nilai : 0));
+  const avg = R.items.reduce((a, it, i) => a + it.nilai * it.kkal * SC.q[i], 0) / Math.max(1, T.k);
+  const g = avg < 0.8 ? "A" : avg < 1.6 ? "B" : avg < 2.4 ? "C" : avg < 3.2 ? "D" : "E";
+  B.innerHTML = `${R.demo ? `<div class="sdemo"><b>Mode contoh</b> · ${esc(R.why || "")} Hasil di bawah hanya contoh. Lihat README untuk mengaktifkan AI.</div>` : ""}
+  <div class="shead"><div><h3>${esc(R.judul)}</h3><span class="sub">${R.items.length} item terdeteksi</span></div><div class="grade g${g}">${g}</div></div>
+  <div class="skc"><div><b>${fmt(T.k)}</b><small>kkal</small></div><p>${left - T.k >= 0 ? `Sisa ${fmt(left - T.k)} kkal dari target hari ini` : `Lewat ${fmt(T.k - left)} kkal dari target hari ini`}</p></div>
+  <div class="smac">
+    <div><b>${fmt(T.p)} g</b><span>Protein</span><i style="--w:${Math.min(100, T.p/pT*100)}%"></i></div>
+    <div><b>${fmt(T.c)} g</b><span>Karbo</span><i style="--w:${Math.min(100, T.c/250*100)}%"></i></div>
+    <div class="${T.fa > P.kcal*0.3/9*0.5 ? "hi" : ""}"><b>${fmt(T.fa)} g</b><span>Lemak</span><i style="--w:${Math.min(100, T.fa/(P.kcal*0.3/9)*100)}%"></i></div>
+    <div class="${T.su > 12 ? "hi" : ""}"><b>${fmt(T.su)} g</b><span>Gula</span><i style="--w:${Math.min(100, T.su/25*100)}%"></i></div>
+  </div>
+  <div class="sverd ${worst >= 3 ? "bad" : worst >= 2 ? "warn" : "good"}"><p>${esc(R.ringkasan)}</p>${R.saran ? `<p class="fix">${esc(R.saran)}</p>` : ""}</div>
+  <h4>Rincian <small>atur porsi bila perlu</small></h4>
+  ${R.items.map((it, i) => { const q = SC.q[i]; return `<div class="sitem${q ? "" : " off"}">
+    <div class="sit1"><span class="tag ${RCLS[it.nilai]}">${RLBL[it.nilai]}</span><b>${esc(it.nama)}</b><em>${fmt(it.kkal*q)} kkal</em></div>
+    <div class="sit2">${esc(it.porsi)}${it.yakin < 0.6 ? ` · <span class="unsure">kurang yakin</span>` : ""}</div>
+    <div class="sit3"><span>P ${r1(it.protein*q)} g</span><span>K ${r1(it.karbo*q)} g</span><span>L ${r1(it.lemak*q)} g</span><span>Gula ${r1(it.gula*q)} g</span><span>Na ${fmt(it.natrium*q)} mg</span></div>
+    ${it.alasan ? `<p class="why">${esc(it.alasan)}</p>` : ""}${it.ganti && it.nilai >= 2 ? `<p class="swap">Lebih baik: ${esc(it.ganti)}</p>` : ""}
+    <div class="sq"><button data-sq="${i}:-0.5" aria-label="Kurangi porsi">−</button><b>${q ? "×" + qfmt(q) : "Tidak dimakan"}</b><button data-sq="${i}:0.5" aria-label="Tambah porsi">+</button></div>
+  </div>`; }).join("")}
+  <details class="sfix"><summary>Hasil kurang tepat? Beri koreksi</summary>
+    <textarea id="sHint" rows="2" maxlength="300" placeholder="mis. ini lele bakar, nasinya setengah porsi, tehnya tawar"></textarea>
+    <button class="sec wide" id="sRedo">Analisis ulang</button>
+  </details>
+  <div class="seg meal" role="group" aria-label="Waktu makan">${MEALS.map((m, i) => `<button data-sm="${i}" aria-pressed="${i === SC.meal}">${m}</button>`).join("")}</div>
+  <button class="logbtn" id="sSave">Catat ke jurnal · ${fmt(T.k)} kkal</button>
+  <p class="note">Angka adalah perkiraan AI dari foto. ${SC.err ? esc(SC.err) : ""}</p>`;
+}
+function closeScan() { $("scan").hidden = true; document.body.style.overflow = ""; SC.res = null; SC.img = null; }
+function saveScan() {
+  const R = SC.res; if (!R) return;
+  const sid = "p" + Date.now();
+  S.photos = S.photos || {}; S.photos[sid] = SC.thumb;
+  let n = 0;
+  R.items.forEach((it, i) => {
+    const q = SC.q[i]; if (!q) return; n++;
+    S.eaten.push({ id: sid + "|" + i, q, m: SC.meal, ph: sid, f: { id: sid + "|" + i, n: it.nama, cat: "Foto", por: it.porsi, k: it.kkal, p: it.protein, c: it.karbo, fa: it.lemak, su: it.gula, na: it.natrium, r: it.nilai, fl: (it.flags || []).join(""), why: it.alasan, swap: it.ganti, ai: true } });
+  });
+  if (!n) { toast("Tidak ada item yang dicatat"); return; }
+  if (!saveDay()) { delete S.photos[sid]; saveDay(); }
+  closeScan(); meal = SC.meal; render(); toast(`${n} item dicatat dari foto`);
+}
+$("scan").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  e.stopPropagation();
+  if (b.id === "sClose") closeScan();
+  else if (b.id === "sRetake" || b.id === "sRe2") openScan();
+  else if (b.id === "sAgain") runScan("");
+  else if (b.id === "sRedo") runScan($("sHint").value.trim());
+  else if (b.id === "sSave") saveScan();
+  else if (b.dataset.sq) { const [i, d] = b.dataset.sq.split(":"); SC.q[+i] = Math.max(0, Math.min(5, SC.q[+i] + +d)); scanUI(); }
+  else if (b.dataset.sm !== undefined) { SC.meal = +b.dataset.sm; scanUI(); }
+});
+function renderPlate() {
+  const el = $("plate"), A = analyze();
+  const ph = Object.keys(S.photos || {}).filter(k => S.eaten.some(e => e.ph === k)).reverse();
+  el.hidden = !A.items.length;
+  if (!A.items.length) return;
+  el.innerHTML = `<div class="plh"><div><div class="sub">Makan hari ini</div><b>${fmt(A.T.k)}</b> <span class="sub">/ ${fmt(P.kcal)} kkal · protein ${fmt(A.T.p)} g</span></div><div class="grade g${A.grade}">${A.grade}</div></div>
+  ${ph.length ? `<div class="phs">${ph.map(k => `<img src="${S.photos[k]}" alt="Foto makanan">`).join("")}</div>` : ""}
+  ${A.issues[0] && A.issues[0].sev !== "good" ? `<p class="pltip">${esc(A.issues[0].title)}</p>` : ""}
+  <button class="sec wide" data-v="food">Lihat evaluasi lengkap</button>`;
 }
 
 /* ---------- Gym ---------- */
@@ -563,8 +693,9 @@ document.addEventListener("click", e => {
   const d = t.dataset;
   if (d.w !== undefined) { const i = +d.w; S.water = S.water === i+1 ? i : i+1; render(); }
   else if (d.add) addFood(d.add);
-  else if (d.inc !== undefined) { S.eaten[+d.inc].q++; render(); }
-  else if (d.dec !== undefined) { const e2 = S.eaten[+d.dec]; if (--e2.q <= 0) S.eaten.splice(+d.dec, 1); render(); }
+  else if (d.inc !== undefined) { const e2 = S.eaten[+d.inc]; e2.q = r1(e2.q + (e2.f ? 0.5 : 1)); render(); }
+  else if (d.dec !== undefined) { const e2 = S.eaten[+d.dec]; e2.q = r1(e2.q - (e2.f ? 0.5 : 1)); if (e2.q <= 0) S.eaten.splice(+d.dec, 1); render(); }
+  else if (d.scan) openScan();
   else if (d.m !== undefined) { meal = +d.m; renderFood(); }
   else if (d.cat) { catF = d.cat; renderFood(); }
   else if (d.all) { showAll = true; renderFood(); }
@@ -585,11 +716,11 @@ $("cf").addEventListener("submit", e => {
 });
 const profIn = () => {
   $("pW").value = P.w; $("pK").value = P.kcal; $("pS").value = P.steps;
-  $("pP").textContent = Math.round(P.w * 1.6) + " g/hari";
+  $("pP").textContent = Math.round(P.w * 1.6) + " g/hari"; $("pA").value = P.code || "";
 };
 $("prof").addEventListener("change", () => {
   const n = (id, lo, hi, d) => { const x = +$(id).value; return x >= lo && x <= hi ? x : d; };
-  P.w = n("pW", 30, 250, P.w); P.kcal = n("pK", 1000, 5000, P.kcal); P.steps = n("pS", 1000, 40000, P.steps);
+  P.w = n("pW", 30, 250, P.w); P.kcal = n("pK", 1000, 5000, P.kcal); P.steps = n("pS", 1000, 40000, P.steps); P.code = $("pA").value.trim();
   saveProf(); profIn(); render();
 });
 $("prof").addEventListener("submit", e => e.preventDefault());

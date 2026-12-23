@@ -1,0 +1,9 @@
+{
+  "name": "maha-health",
+  "private": true,
+  "type": "module",
+  "description": "Maha Health by Maha Digital — PWA + fungsi server untuk analisis foto makanan",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  }
+}
