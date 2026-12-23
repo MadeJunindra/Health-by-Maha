@@ -100,7 +100,10 @@ async function askGemini(mime, data, prompt) {
     if (r.status === 400 && /API key/i.test((j.error && j.error.message) || "")) throw new GeminiError(500, "Kunci Gemini di server salah.");
     if (r.status === 403) throw new GeminiError(500, "Kunci Gemini ditolak. Cek GEMINI_API_KEY di Vercel.");
     if (r.status === 404) throw new GeminiError(500, `Model "${GEMINI_MODEL}" tidak ditemukan. Atur GEMINI_MODEL di Vercel.`);
-    throw new GeminiError(502, "Layanan AI sedang bermasalah, coba lagi.");
+    const why = String((j.error && (j.error.status ? j.error.status + ": " : "") + (j.error.message || "")) || "").replace(/key=[^&\s]+/g, "key=…").slice(0, 300);
+    if (r.status === 401) throw new GeminiError(500, `Kunci Gemini tidak diterima (401). Detail: ${why}`);
+    if (r.status === 503 || r.status === 500) throw new GeminiError(503, `Gemini sedang sibuk (${r.status}). Coba lagi sebentar. Detail: ${why}`);
+    throw new GeminiError(502, `Gemini menolak permintaan (kode ${r.status}). Detail: ${why}`);
   }
   if (j.promptFeedback && j.promptFeedback.blockReason) throw new GeminiError(422, "Foto ini tidak bisa dianalisis. Coba foto lain.");
   const c = (j.candidates || [])[0];
