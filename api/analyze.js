@@ -8,6 +8,7 @@
 //   APP_PASSCODE       kode rahasia; aplikasi harus mengirim kode yang sama
 import Anthropic from "@anthropic-ai/sdk";
 
+export const maxDuration = 60;
 export const config = { maxDuration: 60 };
 
 const MODEL = "claude-opus-5-6";
@@ -78,15 +79,20 @@ const toGemini = (x) => {
 const GSCHEMA = toGemini(SCHEMA);
 class GeminiError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 async function askGemini(mime, data, prompt) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 50000);
+  let r;
+  try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
       contents: [{ role: "user", parts: [{ inline_data: { mime_type: mime, data } }, { text: prompt }] }],
       generationConfig: { responseMimeType: "application/json", responseSchema: GSCHEMA, temperature: 0.2 }
-    })
-  });
+    }),
+    signal: ctl.signal
+  }); } catch (e) {
+    throw new GeminiError(504, e.name === "AbortError" ? "Gemini terlalu lama menjawab. Coba lagi." : "Tidak bisa menghubungi Gemini.");
+  } finally { clearTimeout(tm); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     console.error("Gemini", r.status, j.error && j.error.message);
