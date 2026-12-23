@@ -216,7 +216,7 @@ async function runScan(hint) {
   try {
     const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "x-app-key": P.code || "" }, body: JSON.stringify({ image: SC.img, hint, jam: MEALS[SC.meal] }) });
     const ct = r.headers.get("content-type") || "";
-    if (!ct.includes("json")) demoWhy = "Server AI belum terpasang di hosting ini.";
+    if (!ct.includes("json")) demoWhy = `Server AI tidak ditemukan di ${location.host || "halaman ini"} (kode ${r.status}).`;
     else { const j = await r.json(); if (r.ok) data = j; else if (r.status === 503) demoWhy = j.error; else SC.err = j.error || "Gagal menganalisis."; }
   } catch (e) { if (!navigator.onLine) SC.err = "Tidak ada internet. Coba lagi saat online."; else demoWhy = "Server AI tidak bisa dihubungi."; }
   if (!data && demoWhy) data = Object.assign({}, DEMO, { why: demoWhy });
